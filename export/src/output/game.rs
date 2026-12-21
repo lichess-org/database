@@ -265,20 +265,29 @@ impl GameColumns {
             // plies: 0.88 B/game
             .set_column_encoding(ColumnPath::from("plies"), Encoding::BYTE_STREAM_SPLIT)
             // draw_offers: 0.05 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("draw_offers"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("draw_offers.list.item"), true)
             // issues: 0.002 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("issues"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("issues.list.item"), true)
             // moves: 50.55 B/game
             .set_column_compression(ColumnPath::from("moves"), Compression::UNCOMPRESSED)
             .set_column_encoding(ColumnPath::from("moves"), Encoding::DELTA_LENGTH_BYTE_ARRAY)
             // eval_cp, eval_meta: 8.84 B/game
-            .set_column_compression(ColumnPath::from("eval_cp"), zstd19)
-            .set_column_compression(ColumnPath::from("eval_mate"), zstd19)
-            .set_column_encoding(ColumnPath::from("eval_cp"), Encoding::BYTE_STREAM_SPLIT)
-            .set_column_encoding(ColumnPath::from("eval_mate"), Encoding::BYTE_STREAM_SPLIT)
+            .set_column_compression(ColumnPath::from("eval_cp.list.item"), zstd19)
+            .set_column_compression(ColumnPath::from("eval_mate.list.item"), zstd19)
+            .set_column_encoding(
+                ColumnPath::from("eval_cp.list.item"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
+            .set_column_encoding(
+                ColumnPath::from("eval_mate.list.item"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
             // clocks: 31.54 B/game
-            .set_column_compression(ColumnPath::from("clocks"), zstd1)
-            .set_column_encoding(ColumnPath::from("clocks"), Encoding::BYTE_STREAM_SPLIT)
+            .set_column_compression(ColumnPath::from("clocks.list.item"), zstd1)
+            .set_column_encoding(
+                ColumnPath::from("clocks.list.item"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
             .build()
     }
 
