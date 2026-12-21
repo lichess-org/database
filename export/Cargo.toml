@@ -6,3 +6,4 @@ edition = "2024"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 mongodb = { version = "3", features = ["sync"] }
+serde = { version = "1", features = ["derive"] }
