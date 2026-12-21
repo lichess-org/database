@@ -79,8 +79,8 @@ impl PlayerColumns {
 
     pub fn writer_properties() -> WriterProperties {
         WriterProperties::builder()
-            .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
             .set_statistics_enabled(EnabledStatistics::Page)
+            .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
             .set_dictionary_enabled(false)
             .set_column_encoding(ColumnPath::from("id"), Encoding::DELTA_BINARY_PACKED)
             .set_column_encoding(ColumnPath::from("name"), Encoding::DELTA_LENGTH_BYTE_ARRAY)

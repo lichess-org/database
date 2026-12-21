@@ -104,7 +104,7 @@ fn main() -> anyhow::Result<()> {
         PlayerColumns::schema(),
         Some(PlayerColumns::writer_properties()),
     )?;
-    writer.write(&player_columns.record_batch())?;
+    writer.write(&player_columns.take_record_batch())?;
     writer.close()?;
 
     Ok(())

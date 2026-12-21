@@ -7,7 +7,11 @@ use arrow::{
     },
     datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit},
 };
-use parquet::file::properties::WriterProperties;
+use parquet::{
+    basic::{Compression, Encoding, ZstdLevel},
+    file::properties::{EnabledStatistics, WriterProperties},
+    schema::types::ColumnPath,
+};
 use shakmaty::ByColor;
 
 use crate::output::PlayerId;
@@ -191,7 +195,91 @@ impl GameColumns {
     }
 
     pub fn writer_properties() -> WriterProperties {
-        WriterProperties::builder().build()
+        let zstd1 = Compression::ZSTD(ZstdLevel::try_new(1).unwrap());
+        let zstd3 = Compression::ZSTD(ZstdLevel::try_new(3).unwrap());
+        let zstd15 = Compression::ZSTD(ZstdLevel::try_new(15).unwrap());
+        let zstd19 = Compression::ZSTD(ZstdLevel::try_new(19).unwrap());
+
+        WriterProperties::builder()
+            .set_statistics_enabled(EnabledStatistics::Page)
+            .set_compression(zstd3)
+            .set_dictionary_enabled(false)
+            // id: 6.00 B/game
+            .set_column_compression(ColumnPath::from("id"), zstd15)
+            // variant: 0.002 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("variant"), true)
+            // speed: 0.002 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("speed"), true)
+            // {arena,swiss}_id: 0.16 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("arena_id"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("swiss_id"), true)
+            // {white,black}_player_id: 5.87 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("white_player_id"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("black_player_id"), true)
+            .set_column_dictionary_page_size_limit(ColumnPath::from("white_player_id"), 64 << 20)
+            .set_column_dictionary_page_size_limit(ColumnPath::from("black_player_id"), 64 << 20)
+            // {white,black}_bot: 0.03 B/game
+            // {white,black}_rating: 2.82 B/game
+            .set_column_compression(ColumnPath::from("white_rating"), zstd15)
+            .set_column_compression(ColumnPath::from("black_rating"), zstd15)
+            .set_column_encoding(
+                ColumnPath::from("white_rating"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
+            .set_column_encoding(
+                ColumnPath::from("black_rating"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
+            // {white,black}_rating_diff: 1.47 B/game
+            .set_column_compression(ColumnPath::from("white_rating_diff"), zstd15)
+            .set_column_compression(ColumnPath::from("black_rating_diff"), zstd15)
+            .set_column_encoding(
+                ColumnPath::from("white_rating_diff"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
+            .set_column_encoding(
+                ColumnPath::from("black_rating_diff"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
+            // result: 0.32 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("result"), true)
+            // termination: 0.32 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("termination"), true)
+            // start: 2.08 B/game
+            .set_column_compression(ColumnPath::from("start"), zstd15)
+            .set_column_encoding(ColumnPath::from("start"), Encoding::DELTA_BINARY_PACKED)
+            // last_move: 2.08 B/game
+            .set_column_compression(ColumnPath::from("last_move"), zstd15)
+            .set_column_encoding(ColumnPath::from("last_move"), Encoding::DELTA_BINARY_PACKED)
+            // clock_initial: 0.18 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("clock_initial"), true)
+            // clock_increment: 0.16 B/game
+            .set_column_compression(ColumnPath::from("clock_increment"), zstd15)
+            .set_column_encoding(
+                ColumnPath::from("clock_increment"),
+                Encoding::BYTE_STREAM_SPLIT,
+            )
+            // {white,black}_berserk: 0.04 B/game
+            // fen: 0.01 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("fen"), true)
+            // plies: 0.88 B/game
+            .set_column_encoding(ColumnPath::from("plies"), Encoding::BYTE_STREAM_SPLIT)
+            // draw_offers: 0.05 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("draw_offers"), true)
+            // issues: 0.002 B/game
+            .set_column_dictionary_enabled(ColumnPath::from("issues"), true)
+            // moves: 50.55 B/game
+            .set_column_compression(ColumnPath::from("moves"), Compression::UNCOMPRESSED)
+            .set_column_encoding(ColumnPath::from("moves"), Encoding::DELTA_LENGTH_BYTE_ARRAY)
+            // eval_cp, eval_meta: 8.84 B/game
+            .set_column_compression(ColumnPath::from("eval_cp"), zstd19)
+            .set_column_compression(ColumnPath::from("eval_mate"), zstd19)
+            .set_column_encoding(ColumnPath::from("eval_cp"), Encoding::BYTE_STREAM_SPLIT)
+            .set_column_encoding(ColumnPath::from("eval_mate"), Encoding::BYTE_STREAM_SPLIT)
+            // clocks: 31.54 B/game
+            .set_column_compression(ColumnPath::from("clocks"), zstd1)
+            .set_column_encoding(ColumnPath::from("clocks"), Encoding::BYTE_STREAM_SPLIT)
+            .build()
     }
 
     pub fn take_record_batch(&mut self) -> RecordBatch {
