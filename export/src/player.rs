@@ -1,14 +1,14 @@
-use crate::parquet::BorrowedPlayer;
-use crate::parquet::PlayerId;
-use crate::user::User;
-use crate::user::UserId;
+use crate::input::User;
+use crate::input::UserId;
+use crate::input::UserInfo;
+use crate::output::BorrowedPlayer;
+use crate::output::PlayerId;
 use std::collections::HashMap;
 
 #[derive(Default)]
 pub struct Players {
     ids: HashMap<UserId, PlayerId>,
     players: Vec<UserId>, // indexed by PlayerId
-    users: HashMap<UserId, User>,
 }
 
 impl Players {
@@ -16,11 +16,7 @@ impl Players {
         Self::default()
     }
 
-    pub fn add_user(&mut self, user: User) {
-        self.users.insert(user.id.clone(), user);
-    }
-
-    pub fn id(&mut self, user_id: &UserId) -> PlayerId {
+    pub fn assign_id(&mut self, user_id: &UserId) -> PlayerId {
         if let Some(player_id) = self.ids.get(user_id).copied() {
             player_id
         } else {
@@ -31,31 +27,24 @@ impl Players {
         }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = BorrowedPlayer<'_>> {
+    pub fn export<'a>(
+        &'a self,
+        mut get_info: impl FnMut(&UserId) -> Option<&'a UserInfo>,
+    ) -> impl Iterator<Item = BorrowedPlayer<'a>> {
         self.players
             .iter()
             .enumerate()
             .map(move |(index, user_id)| {
-                let player_id = PlayerId(index as u32);
-                let user = self.users.get(user_id);
+                let player_id = PlayerId(u32::try_from(index).expect("32 bit player id"));
+                let user_info = get_info(user_id);
                 BorrowedPlayer {
                     id: player_id,
-                    name: user
-                        .and_then(|u| u.username.as_deref())
+                    name: user_info
+                        .and_then(|u| u.name.as_deref())
                         .unwrap_or(user_id.as_str()),
-                    title: user.and_then(User::non_bot_title),
-                    bot: user.is_some_and(User::is_bot),
+                    title: user_info.and_then(|u| u.title.as_deref()),
+                    bot: user_info.is_some_and(|u| u.bot),
                 }
             })
-    }
-}
-
-impl FromIterator<User> for Players {
-    fn from_iter<T: IntoIterator<Item = User>>(iter: T) -> Self {
-        let mut players = Players::new();
-        for user in iter {
-            players.add_user(user);
-        }
-        players
     }
 }

@@ -31,11 +31,18 @@ pub struct User {
 }
 
 impl User {
-    pub fn non_bot_title(&self) -> Option<&str> {
-        self.title.as_deref().filter(|t| *t != "BOT")
+    pub fn into_id_and_info(self) -> Option<(UserId, UserInfo)> {
+        let info = UserInfo {
+            name: self.username.filter(|n| n != &self.id.0),
+            bot: self.title.as_deref().is_some_and(|t| t == "BOT"),
+            title: self.title.filter(|t| t.as_ref() != "BOT"),
+        };
+        (info.name.is_some() || info.title.is_some() || info.bot).then_some((self.id, info))
     }
+}
 
-    pub fn is_bot(&self) -> bool {
-        self.title.as_deref() == Some("BOT")
-    }
+pub struct UserInfo {
+    pub name: Option<Box<str>>,
+    pub title: Option<Box<str>>,
+    pub bot: bool,
 }
