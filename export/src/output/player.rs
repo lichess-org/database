@@ -93,7 +93,7 @@ impl PlayerColumns {
             .build()
     }
 
-    pub fn record_batch(&mut self) -> RecordBatch {
+    pub fn take_record_batch(&mut self) -> RecordBatch {
         RecordBatch::try_new(
             Self::schema(),
             vec![
