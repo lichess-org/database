@@ -7,5 +7,5 @@ anyhow = "1"
 arrow = "60"
 clap = { version = "4", features = ["derive"] }
 mongodb = { version = "3", features = ["sync"] }
-parquet = "60"
+parquet = { version = "60", features = ["arrow"] }
 serde = { version = "1", features = ["derive"] }

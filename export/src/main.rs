@@ -1,3 +1,5 @@
+use std::fs::File;
+
 use anyhow::Context as _;
 use clap::Parser;
 use mongodb::{
@@ -9,9 +11,10 @@ mod parquet;
 mod player;
 mod user;
 
+use ::parquet::arrow::ArrowWriter;
 use user::User;
 
-use crate::{player::Players, user::UserId};
+use crate::{parquet::PlayerColumns, player::Players, user::UserId};
 
 #[derive(Parser)]
 struct Args {
@@ -34,6 +37,17 @@ fn main() -> anyhow::Result<()> {
         .collect::<Result<Players, _>>()?;
 
     println!("{:?}", players.id(&UserId::from("revoof")));
+
+    let mut player_columns: PlayerColumns = players.iter().collect();
+
+    let player_file = File::create("player.parquet")?;
+    let mut writer = ArrowWriter::try_new(
+        player_file,
+        PlayerColumns::schema(),
+        Some(PlayerColumns::writer_properties()),
+    )?;
+    writer.write(&player_columns.record_batch())?;
+    writer.close()?;
 
     Ok(())
 }

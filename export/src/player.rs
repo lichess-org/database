@@ -1,9 +1,8 @@
+use crate::parquet::BorrowedPlayer;
+use crate::parquet::PlayerId;
 use crate::user::User;
 use crate::user::UserId;
 use std::collections::HashMap;
-
-#[derive(Debug, Copy, Clone)]
-pub struct PlayerId(u32);
 
 #[derive(Default)]
 pub struct Players {
@@ -30,6 +29,24 @@ impl Players {
             self.players.push(user_id.clone());
             player_id
         }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = BorrowedPlayer<'_>> {
+        self.players
+            .iter()
+            .enumerate()
+            .map(move |(index, user_id)| {
+                let player_id = PlayerId(index as u32);
+                let user = self.users.get(user_id);
+                BorrowedPlayer {
+                    id: player_id,
+                    name: user
+                        .and_then(|u| u.username.as_deref())
+                        .unwrap_or(user_id.as_str()),
+                    title: user.and_then(User::non_bot_title),
+                    bot: user.is_some_and(User::is_bot),
+                }
+            })
     }
 }
 

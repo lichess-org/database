@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use arrow::{
-    array::{ArrayRef, BooleanBuilder, RecordBatch, StringBuilder, UInt32Builder},
+    array::{BooleanBuilder, RecordBatch, StringBuilder, UInt32Builder},
     datatypes::{DataType, Field, Schema, SchemaRef},
 };
 use parquet::{
@@ -13,6 +13,7 @@ use parquet::{
     schema::types::ColumnPath,
 };
 
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct PlayerId(pub u32);
 
 impl From<u32> for PlayerId {
@@ -27,10 +28,10 @@ impl From<PlayerId> for u32 {
     }
 }
 
-pub struct Player {
+pub struct BorrowedPlayer<'a> {
     pub id: PlayerId,
-    pub name: Box<str>,
-    pub title: Option<Box<str>>,
+    pub name: &'a str,
+    pub title: Option<&'a str>,
     pub bot: bool,
 }
 
@@ -51,7 +52,16 @@ impl PlayerColumns {
         }
     }
 
-    pub fn push(&mut self, player: Player) {
+    pub fn with_capacity(capacity: usize) -> PlayerColumns {
+        PlayerColumns {
+            id: UInt32Builder::with_capacity(capacity),
+            name: StringBuilder::with_capacity(capacity, capacity * 11),
+            title: StringBuilder::with_capacity(capacity, 0),
+            bot: BooleanBuilder::with_capacity(capacity),
+        }
+    }
+
+    pub fn push(&mut self, player: BorrowedPlayer<'_>) {
         self.id.append_value(player.id.into());
         self.name.append_value(player.name);
         self.title.append_option(player.title);
@@ -94,5 +104,17 @@ impl PlayerColumns {
             ],
         )
         .expect("record batch")
+    }
+}
+
+impl<'a> FromIterator<BorrowedPlayer<'a>> for PlayerColumns {
+    fn from_iter<T: IntoIterator<Item = BorrowedPlayer<'a>>>(iter: T) -> Self {
+        let iter = iter.into_iter();
+        let (capacity, _) = iter.size_hint();
+        let mut columns = PlayerColumns::with_capacity(capacity);
+        for player in iter {
+            columns.push(player);
+        }
+        columns
     }
 }
