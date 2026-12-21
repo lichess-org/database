@@ -4,6 +4,14 @@ use arrow::{
     array::{ArrayRef, BooleanBuilder, RecordBatch, StringBuilder, UInt32Builder},
     datatypes::{DataType, Field, Schema, SchemaRef},
 };
+use parquet::{
+    basic::{Compression, Encoding, ZstdLevel},
+    file::{
+        metadata::SortingColumn,
+        properties::{EnabledStatistics, WriterProperties},
+    },
+    schema::types::ColumnPath,
+};
 
 pub struct PlayerId(pub u32);
 
@@ -59,14 +67,30 @@ impl PlayerColumns {
         ]))
     }
 
+    pub fn writer_properties() -> WriterProperties {
+        WriterProperties::builder()
+            .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
+            .set_statistics_enabled(EnabledStatistics::Page)
+            .set_dictionary_enabled(false)
+            .set_column_encoding(ColumnPath::from("id"), Encoding::DELTA_BINARY_PACKED)
+            .set_column_encoding(ColumnPath::from("name"), Encoding::DELTA_LENGTH_BYTE_ARRAY)
+            .set_column_dictionary_enabled(ColumnPath::from("title"), true)
+            .set_sorting_columns(Some(vec![SortingColumn {
+                column_idx: 0,
+                descending: false,
+                nulls_first: false,
+            }]))
+            .build()
+    }
+
     pub fn record_batch(&mut self) -> RecordBatch {
         RecordBatch::try_new(
             Self::schema(),
             vec![
-                Arc::new(self.id.finish()) as ArrayRef,
-                Arc::new(self.name.finish()) as ArrayRef,
-                Arc::new(self.title.finish()) as ArrayRef,
-                Arc::new(self.bot.finish()) as ArrayRef,
+                Arc::new(self.id.finish()),
+                Arc::new(self.name.finish()),
+                Arc::new(self.title.finish()),
+                Arc::new(self.bot.finish()),
             ],
         )
         .expect("record batch")
