@@ -2,7 +2,7 @@ use anyhow::bail;
 use mongodb::bson;
 use serde::Deserialize;
 
-use crate::input::GameId;
+use crate::input::{GameId, UserId};
 
 #[derive(Debug, Deserialize)]
 #[serde(try_from = "i32")]
@@ -47,9 +47,10 @@ impl TryFrom<i32> for LilaStatus {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(try_from = "i32")]
 pub enum LilaVariant {
+    #[default]
     Standard = 1,
     Chess960 = 2,
     FromPosition = 3,
@@ -94,8 +95,8 @@ pub struct RawGame {
     pub status: LilaStatus,
     #[serde(rename = "w")]
     pub white_winner: Option<bool>,
-    #[serde(rename = "v")]
-    pub variant: Option<LilaVariant>,
+    #[serde(default, rename = "v")]
+    pub variant: LilaVariant,
     #[serde(rename = "t")]
     pub ply: i32,
     #[serde(default, rename = "st")]
@@ -115,10 +116,10 @@ pub struct RawGame {
     #[serde(rename = "cb")]
     pub black_clock_history: Option<bson::Binary>,
     #[serde(rename = "cd")]
-    pub clocks_per_move: Option<i32>,
+    pub days_per_move: Option<i32>,
 
     #[serde(default, rename = "us")]
-    pub user_ids: Vec<String>,
+    pub user_ids: Vec<UserId>,
     #[serde(default, rename = "p0")]
     pub white_player: RawPlayer,
     #[serde(default, rename = "p1")]
@@ -142,8 +143,6 @@ pub struct RawPlayer {
     rating: Option<i32>,
     #[serde(rename = "d")]
     rating_diff: Option<i32>,
-    #[serde(default, rename = "p")]
-    provisional: bool,
     #[serde(default, rename = "be")]
     berserked: bool,
 }
