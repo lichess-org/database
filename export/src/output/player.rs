@@ -52,7 +52,7 @@ impl PlayerColumns {
         }
     }
 
-    pub fn push(&mut self, player: BorrowedPlayer<'_>) {
+    pub fn push(&mut self, player: &BorrowedPlayer<'_>) {
         self.id.append_value(player.id.into());
         self.name.append_value(player.name);
         self.title.append_option(player.title);
@@ -104,7 +104,7 @@ impl<'a> FromIterator<BorrowedPlayer<'a>> for PlayerColumns {
         let (capacity, _) = iter.size_hint();
         let mut columns = PlayerColumns::with_capacity(capacity);
         for player in iter {
-            columns.push(player);
+            columns.push(&player);
         }
         columns
     }

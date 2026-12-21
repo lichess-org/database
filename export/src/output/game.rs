@@ -14,22 +14,12 @@ use parquet::{
 };
 use shakmaty::ByColor;
 
-use crate::output::PlayerId;
+use crate::{
+    input::{GameId, LilaVariant},
+    output::PlayerId,
+};
 
-struct GameId([u8; 8]);
-
-enum Variant {
-    Standard,
-    Antichess,
-    Atomic,
-    Chess960,
-    Crazyhouse,
-    Horde,
-    KingOfTheHill,
-    RacingKings,
-    ThreeCheck,
-}
-
+#[derive(Debug, Copy, Clone)]
 enum Speed {
     UltraBullet,
     Bullet,
@@ -39,19 +29,50 @@ enum Speed {
     Correspondence,
 }
 
+impl Speed {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Speed::UltraBullet => "ultraBullet",
+            Speed::Bullet => "bullet",
+            Speed::Blitz => "blitz",
+            Speed::Rapid => "rapid",
+            Speed::Classical => "classical",
+            Speed::Correspondence => "correspondence",
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone)]
 enum GameResult {
     White,
     Draw,
     Black,
 }
 
+impl GameResult {
+    pub fn as_pgn(self) -> &'static str {
+        match self {
+            GameResult::White => "1-0",
+            GameResult::Draw => "1/2-1/2",
+            GameResult::Black => "0-1",
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone)]
 enum Termination {}
+
+impl Termination {
+    pub fn as_str(self) -> &'static str {
+        todo!()
+    }
+}
 
 enum Issue {}
 
 pub struct BorrowedGame<'a> {
     id: GameId,
-    variant: Variant,
+    variant: LilaVariant,
     speed: Speed,
     arena_id: Option<&'a str>,
     swiss_id: Option<&'a str>,
@@ -63,8 +84,8 @@ pub struct BorrowedGame<'a> {
     termination: Termination,
     start: Instant,
     last_move: Instant,
-    clock_initial: u32,
-    clock_increment: u16,
+    clock_initial: Option<u32>,
+    clock_increment: Option<u16>,
     berserk: ByColor<bool>,
     fen: Option<&'a str>,
     plies: u16,
@@ -130,6 +151,43 @@ impl GameColumns {
             eval_mate: ListBuilder::new(Int32Builder::new()),
             clocks: ListBuilder::new(Int32Builder::new()),
         }
+    }
+
+    pub fn push(&mut self, game: &BorrowedGame<'_>) {
+        self.id.append_value(game.id.as_str());
+        self.variant.append_value(game.variant.as_str());
+        self.speed.append_value(game.speed.as_str());
+        self.arena_id.append_option(game.arena_id);
+        self.swiss_id.append_option(game.swiss_id);
+        for (id_column, id) in self.player_id.as_mut().zip(game.player_id) {
+            id_column.append_value(u32::from(id));
+        }
+        for (bot_column, bot) in self.bot.as_mut().zip(game.bot) {
+            bot_column.append_value(bot);
+        }
+        for (rating_column, rating) in self.rating.as_mut().zip(game.rating) {
+            rating_column.append_option(Some(rating));
+        }
+        for (rating_diff_column, rating_diff) in self.rating_diff.as_mut().zip(game.rating_diff) {
+            rating_diff_column.append_option(Some(rating_diff));
+        }
+        self.result.append_value(game.result.as_pgn());
+        self.termination.append_value(game.termination.as_str());
+        self.start.append_value(todo!());
+        self.last_move.append_value(todo!());
+        self.clock_initial.append_option(game.clock_initial);
+        self.clock_increment.append_option(game.clock_increment);
+        for (berserk_column, berserk) in self.berserk.as_mut().zip(game.berserk) {
+            berserk_column.append_value(berserk);
+        }
+        self.fen.append_option(game.fen);
+        self.plies.append_value(game.plies);
+        todo!("draw_offers");
+        todo!("issues");
+        self.moves.append_value(game.moves);
+        todo!("eval_cp");
+        todo!("eval_mate");
+        todo!("clocks");
     }
 
     pub fn schema() -> SchemaRef {
