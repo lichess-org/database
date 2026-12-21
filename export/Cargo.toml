@@ -1,0 +1,6 @@
+[package]
+name = "export"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
