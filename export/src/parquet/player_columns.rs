@@ -1,4 +1,9 @@
-use arrow::array::{BooleanBuilder, StringBuilder, UInt32Builder};
+use std::sync::Arc;
+
+use arrow::{
+    array::{ArrayRef, BooleanBuilder, RecordBatch, StringBuilder, UInt32Builder},
+    datatypes::{DataType, Field, Schema, SchemaRef},
+};
 
 pub struct PlayerId(pub u32);
 
@@ -43,5 +48,27 @@ impl PlayerColumns {
         self.name.append_value(player.name);
         self.title.append_option(player.title);
         self.bot.append_value(player.bot);
+    }
+
+    pub fn schema() -> SchemaRef {
+        Arc::new(Schema::new(vec![
+            Field::new("id", DataType::UInt32, false),
+            Field::new("name", DataType::Utf8, false),
+            Field::new("title", DataType::Utf8, true),
+            Field::new("bot", DataType::Boolean, false),
+        ]))
+    }
+
+    pub fn record_batch(&mut self) -> RecordBatch {
+        RecordBatch::try_new(
+            Self::schema(),
+            vec![
+                Arc::new(self.id.finish()) as ArrayRef,
+                Arc::new(self.name.finish()) as ArrayRef,
+                Arc::new(self.title.finish()) as ArrayRef,
+                Arc::new(self.bot.finish()) as ArrayRef,
+            ],
+        )
+        .expect("record batch")
     }
 }
