@@ -1,6 +1,7 @@
-use std::{collections::HashMap, fs::File};
+use std::{collections::HashMap, fs::File, path::PathBuf};
 
-use anyhow::Context as _;
+use anyhow::{Context as _, ensure};
+use arrow::{array::AsArray as _, datatypes::UInt32Type};
 use clap::Parser;
 use mongodb::{
     bson::{Document, doc},
@@ -11,23 +12,75 @@ mod input;
 mod output;
 mod player;
 
-use parquet::arrow::ArrowWriter;
+use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
-use crate::{input::User, input::UserId, output::PlayerColumns, player::Players};
+use crate::{
+    input::{User, UserId},
+    output::{PlayerColumns, PlayerId},
+    player::Players,
+};
 
 #[derive(Parser)]
 struct Args {
     #[clap(long, default_value = "mongodb://localhost/lichess")]
     db: String,
+    #[clap(long)]
+    players: Option<PathBuf>,
+    #[clap(long, conflicts_with = "players")]
+    no_players: bool,
+}
+
+impl Args {
+    fn load_players(&self) -> anyhow::Result<Players> {
+        ensure!(
+            self.players.is_some() || self.no_players,
+            "must specify --players or --no-players",
+        );
+
+        let mut players = Players::new();
+
+        if let Some(path) = &self.players {
+            let file = File::open(path).context("failed to open --players")?;
+            let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
+            let mask = ProjectionMask::columns(builder.parquet_schema(), ["id", "name"]);
+            let reader = builder.with_projection(mask).build()?;
+            for batch in reader {
+                let batch = batch?;
+                let id = batch
+                    .column_by_name("id")
+                    .context("missing id column")?
+                    .as_primitive::<UInt32Type>();
+                let name = batch
+                    .column_by_name("name")
+                    .context("missing name column")?
+                    .as_string::<i32>();
+                for (id, name) in id.values().iter().zip(name.iter()) {
+                    let id = PlayerId(*id);
+                    let user_id = UserId::from(name.context("null name")?);
+                    ensure!(
+                        players.assign_id(&user_id) == id,
+                        "inconsistent player id {} for {}",
+                        u32::from(id),
+                        user_id.as_str()
+                    );
+                }
+            }
+        }
+
+        Ok(players)
+    }
+
+    fn db_client(&self) -> anyhow::Result<Client> {
+        Client::with_uri_str(&self.db).context("invalid --db")
+    }
 }
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
-    let db = Client::with_uri_str(args.db).context("invalid --db")?;
+    let players = args.load_players().context("failed to load --players")?;
 
-    let mut players = Players::new();
-    players.assign_id(&UserId::from("revoof"));
+    let db = args.db_client()?;
 
     let mut users = HashMap::new();
     for row in db
