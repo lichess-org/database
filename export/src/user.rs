@@ -7,7 +7,6 @@ pub struct UserId(Box<str>);
 pub struct User {
     #[serde(rename = "_id")]
     id: UserId,
-    #[serde(rename = "username")]
-    name: Box<str>,
+    username: Option<Box<str>>,
     title: Option<Box<str>>,
 }

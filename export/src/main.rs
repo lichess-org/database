@@ -1,6 +1,9 @@
 use anyhow::Context as _;
 use clap::Parser;
-use mongodb::{bson::Document, sync::Client};
+use mongodb::{
+    bson::{Document, doc},
+    sync::Client,
+};
 
 mod user;
 
@@ -17,13 +20,16 @@ fn main() -> anyhow::Result<()> {
 
     let db = Client::with_uri_str(args.db).context("invalid --db")?;
 
-    let user_collection = db
+    let users = db
         .default_database()
         .unwrap_or_else(|| db.database("lichess"))
-        .collection::<User>("user4");
+        .collection::<User>("user4")
+        .find(Document::new())
+        .projection(doc! {"username": 1, "title": 1})
+        .run()?;
 
-    let cursor = user_collection.find(Document::new()).run()?;
-    for row in cursor {
+    for row in users {
+        let row = row?;
         println!("{:?}", row);
     }
 
