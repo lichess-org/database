@@ -5,6 +5,7 @@ use mongodb::{
     sync::Client,
 };
 
+mod parquet;
 mod player;
 mod user;
 
