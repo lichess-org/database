@@ -1,39 +1,19 @@
 use serde::Deserialize;
 
-#[derive(Debug, Clone, Deserialize, Eq, PartialEq, Hash)]
-pub struct UserId(Box<str>);
-
-impl UserId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<String> for UserId {
-    fn from(mut value: String) -> Self {
-        value.make_ascii_lowercase();
-        Self(value.into())
-    }
-}
-
-impl From<&str> for UserId {
-    fn from(value: &str) -> Self {
-        Self(value.to_ascii_lowercase().into())
-    }
-}
+use crate::input::UserId;
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct User {
+pub struct RawUser {
     #[serde(rename = "_id")]
-    pub id: UserId,
-    pub username: Option<Box<str>>,
-    pub title: Option<Box<str>>,
+    id: UserId,
+    username: Option<Box<str>>,
+    title: Option<Box<str>>,
 }
 
-impl User {
+impl RawUser {
     pub fn into_id_and_info(self) -> Option<(UserId, UserInfo)> {
         let info = UserInfo {
-            name: self.username.filter(|n| n != &self.id.0),
+            name: self.username.filter(|n| n.as_ref() != self.id.as_str()),
             bot: self.title.as_deref().is_some_and(|t| t == "BOT"),
             title: self.title.filter(|t| t.as_ref() != "BOT"),
         };

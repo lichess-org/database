@@ -43,15 +43,6 @@ pub struct PlayerColumns {
 }
 
 impl PlayerColumns {
-    pub fn new() -> PlayerColumns {
-        PlayerColumns {
-            id: UInt32Builder::new(),
-            name: StringBuilder::new(),
-            title: StringBuilder::new(),
-            bot: BooleanBuilder::new(),
-        }
-    }
-
     pub fn with_capacity(capacity: usize) -> PlayerColumns {
         PlayerColumns {
             id: UInt32Builder::with_capacity(capacity),

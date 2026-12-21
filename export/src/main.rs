@@ -15,7 +15,7 @@ mod player;
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 use crate::{
-    input::{User, UserId},
+    input::{RawGame, RawUser, UserId},
     output::{PlayerColumns, PlayerId},
     player::Players,
 };
@@ -86,7 +86,7 @@ fn main() -> anyhow::Result<()> {
     for row in db
         .default_database()
         .unwrap_or_else(|| db.database("lichess"))
-        .collection::<User>("user4")
+        .collection::<RawUser>("user4")
         .find(Document::new())
         .projection(doc! {"username": 1, "title": 1})
         .run()?
@@ -94,6 +94,17 @@ fn main() -> anyhow::Result<()> {
         if let Some((id, info)) = row?.into_id_and_info() {
             users.insert(id, info);
         }
+    }
+
+    for row in db
+        .default_database()
+        .unwrap_or_else(|| db.database("lichess"))
+        .collection::<RawGame>("game5")
+        .find(Document::new())
+        .run()?
+    {
+        let row = row?;
+        println!("{}", row.id);
     }
 
     let mut player_columns: PlayerColumns = players.export(|user_id| users.get(user_id)).collect();

@@ -1,4 +1,4 @@
-use crate::input::User;
+use crate::input::RawUser;
 use crate::input::UserId;
 use crate::input::UserInfo;
 use crate::output::BorrowedPlayer;
