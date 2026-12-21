@@ -5,9 +5,12 @@ use mongodb::{
     sync::Client,
 };
 
+mod player;
 mod user;
 
 use user::User;
+
+use crate::{player::Players, user::UserId};
 
 #[derive(Parser)]
 struct Args {
@@ -20,18 +23,16 @@ fn main() -> anyhow::Result<()> {
 
     let db = Client::with_uri_str(args.db).context("invalid --db")?;
 
-    let users = db
+    let mut players: Players = db
         .default_database()
         .unwrap_or_else(|| db.database("lichess"))
         .collection::<User>("user4")
         .find(Document::new())
         .projection(doc! {"username": 1, "title": 1})
-        .run()?;
+        .run()?
+        .collect::<Result<Players, _>>()?;
 
-    for row in users {
-        let row = row?;
-        println!("{:?}", row);
-    }
+    println!("{:?}", players.id(&UserId::from("revoof")));
 
     Ok(())
 }

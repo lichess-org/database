@@ -1,12 +1,25 @@
 use serde::Deserialize;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Eq, PartialEq, Hash)]
 pub struct UserId(Box<str>);
 
-#[derive(Debug, Deserialize)]
+impl From<String> for UserId {
+    fn from(mut value: String) -> Self {
+        value.make_ascii_lowercase();
+        Self(value.into())
+    }
+}
+
+impl From<&str> for UserId {
+    fn from(value: &str) -> Self {
+        Self(value.to_ascii_lowercase().into())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct User {
     #[serde(rename = "_id")]
-    id: UserId,
-    username: Option<Box<str>>,
-    title: Option<Box<str>>,
+    pub id: UserId,
+    pub username: Option<Box<str>>,
+    pub title: Option<Box<str>>,
 }
