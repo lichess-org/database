@@ -1,9 +1,149 @@
+use anyhow::bail;
+use mongodb::bson;
 use serde::Deserialize;
 
 use crate::input::GameId;
 
 #[derive(Debug, Deserialize)]
+#[serde(try_from = "i32")]
+pub enum LilaStatus {
+    Created = 10,
+    Started = 20,
+    Aborted = 25,
+    Mate = 30,
+    Resign = 31,
+    Stalemate = 32,
+    Timeout = 33,
+    Draw = 34,
+    OutOfTime = 35,
+    Cheat = 36,
+    NoStart = 37,
+    UnknownFinish = 38,
+    InsufficientMaterialClaim = 39,
+    VariantEnd = 60,
+}
+
+impl TryFrom<i32> for LilaStatus {
+    type Error = anyhow::Error;
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        Ok(match value {
+            10 => LilaStatus::Created,
+            20 => LilaStatus::Started,
+            25 => LilaStatus::Aborted,
+            30 => LilaStatus::Mate,
+            31 => LilaStatus::Resign,
+            32 => LilaStatus::Stalemate,
+            33 => LilaStatus::Timeout,
+            34 => LilaStatus::Draw,
+            35 => LilaStatus::OutOfTime,
+            36 => LilaStatus::Cheat,
+            37 => LilaStatus::NoStart,
+            38 => LilaStatus::UnknownFinish,
+            39 => LilaStatus::InsufficientMaterialClaim,
+            60 => LilaStatus::VariantEnd,
+            _ => bail!("invalid status: {}", value),
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(try_from = "i32")]
+pub enum LilaVariant {
+    Standard = 1,
+    Chess960 = 2,
+    FromPosition = 3,
+    KingOfTheHill = 4,
+    ThreeCheck = 5,
+    Antichess = 6,
+    Atomic = 7,
+    Horde = 8,
+    RacingKings = 9,
+    Crazyhouse = 10,
+}
+
+impl TryFrom<i32> for LilaVariant {
+    type Error = anyhow::Error;
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        Ok(match value {
+            1 => LilaVariant::Standard,
+            2 => LilaVariant::Chess960,
+            3 => LilaVariant::FromPosition,
+            4 => LilaVariant::KingOfTheHill,
+            5 => LilaVariant::ThreeCheck,
+            6 => LilaVariant::Antichess,
+            7 => LilaVariant::Atomic,
+            8 => LilaVariant::Horde,
+            9 => LilaVariant::RacingKings,
+            10 => LilaVariant::Crazyhouse,
+            _ => bail!("invalid variant id: {}", value),
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
 pub struct RawGame {
     #[serde(rename = "_id")]
     pub id: GameId,
+    #[serde(rename = "ca")]
+    pub start: bson::DateTime,
+    #[serde(rename = "ua")]
+    pub last_move: bson::DateTime,
+    #[serde(rename = "s")]
+    pub status: LilaStatus,
+    #[serde(rename = "w")]
+    pub white_winner: Option<bool>,
+    #[serde(rename = "v")]
+    pub variant: Option<LilaVariant>,
+    #[serde(rename = "t")]
+    pub ply: i32,
+    #[serde(default, rename = "st")]
+    pub start_ply: i32,
+    #[serde(rename = "if")]
+    pub initial_fen: Option<String>,
+
+    #[serde(rename = "hp")]
+    pub huffman_moves: Option<bson::Binary>,
+    #[serde(rename = "pg")]
+    pub binary_pgn_moves: Option<bson::Binary>,
+
+    #[serde(rename = "c")]
+    pub clock: Option<bson::Binary>,
+    #[serde(rename = "cw")]
+    pub white_clock_history: Option<bson::Binary>,
+    #[serde(rename = "cb")]
+    pub black_clock_history: Option<bson::Binary>,
+    #[serde(rename = "cd")]
+    pub clocks_per_move: Option<i32>,
+
+    #[serde(default, rename = "us")]
+    pub user_ids: Vec<String>,
+    #[serde(default, rename = "p0")]
+    pub white_player: RawPlayer,
+    #[serde(default, rename = "p1")]
+    pub black_player: RawPlayer,
+
+    #[serde(rename = "tid")]
+    pub arena_id: Option<String>,
+    #[serde(rename = "iid")]
+    pub swiss_id: Option<String>,
+
+    #[serde(rename = "do")]
+    pub draw_offers: Option<Vec<i32>>,
+
+    #[serde(default, rename = "an")]
+    pub analysed: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct RawPlayer {
+    #[serde(rename = "e")]
+    rating: Option<i32>,
+    #[serde(rename = "d")]
+    rating_diff: Option<i32>,
+    #[serde(default, rename = "p")]
+    provisional: bool,
+    #[serde(default, rename = "be")]
+    berserked: bool,
 }
