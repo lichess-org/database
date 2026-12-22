@@ -47,7 +47,7 @@ impl TryFrom<i32> for LilaStatus {
     }
 }
 
-#[derive(Debug, Copy, Clone, Default, Deserialize, PartialEq, Eq, Ord, PartialOrd)]
+#[derive(Debug, Copy, Clone, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(try_from = "i32")]
 pub enum LilaVariant {
     #[default]
@@ -64,6 +64,19 @@ pub enum LilaVariant {
 }
 
 impl LilaVariant {
+    pub const ALL: [LilaVariant; 10] = [
+        LilaVariant::Standard,
+        LilaVariant::Chess960,
+        LilaVariant::FromPosition,
+        LilaVariant::KingOfTheHill,
+        LilaVariant::ThreeCheck,
+        LilaVariant::Antichess,
+        LilaVariant::Atomic,
+        LilaVariant::Horde,
+        LilaVariant::RacingKings,
+        LilaVariant::Crazyhouse,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             LilaVariant::Standard => "standard",

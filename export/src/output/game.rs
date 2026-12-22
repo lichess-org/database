@@ -20,7 +20,7 @@ use crate::{
     output::PlayerId,
 };
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum Speed {
     UltraBullet,
     Bullet,
@@ -31,6 +31,15 @@ pub enum Speed {
 }
 
 impl Speed {
+    pub const ALL: [Speed; 6] = [
+        Speed::UltraBullet,
+        Speed::Bullet,
+        Speed::Blitz,
+        Speed::Rapid,
+        Speed::Classical,
+        Speed::Correspondence,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Speed::UltraBullet => "ultraBullet",
