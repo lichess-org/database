@@ -39,6 +39,7 @@ pub fn detect(
 }
 
 fn eval_wrong(evals: &[Eval]) -> bool {
+    let evals = evals.get(1..).unwrap_or_default();
     let mut mates: Vec<u16> = evals
         .iter()
         .filter_map(|eval| eval.mate)
@@ -248,12 +249,11 @@ mod tests {
     #[test]
     fn test_eval_wrong() {
         let mates = |mates: &[Option<i16>]| -> Vec<Eval> {
-            mates
-                .iter()
-                .map(|&mate| Eval {
+            std::iter::once(Eval::default())
+                .chain(mates.iter().map(|&mate| Eval {
                     cp: mate.is_none().then_some(20),
                     mate,
-                })
+                }))
                 .collect()
         };
         let stuck: Vec<Option<i16>> = [5, -5].iter().cycle().take(8).map(|&m| Some(m)).collect();

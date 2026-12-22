@@ -11,6 +11,7 @@ pub struct RawAnalysis {
     #[serde(default, rename = "ply")]
     start_ply: Ply,
     date: DateTime,
+    init: Option<String>,
     data: String,
 }
 
@@ -19,24 +20,29 @@ impl RawAnalysis {
         doc! {
             "ply": 1,
             "date": 1,
+            "init": 1,
             "data": 1,
         }
     }
 
     pub fn parse(&self) -> anyhow::Result<Analysis> {
+        let init = self
+            .init
+            .as_deref()
+            .and_then(|init| parse_eval(init, self.start_ply.0.is_multiple_of(2)).ok())
+            .unwrap_or_default();
+        let mut evals = vec![init];
+        for (index, info) in self.data.split(';').enumerate() {
+            let ply = usize::from(self.start_ply.0) + index + 1;
+            evals.push(
+                parse_eval(info, ply.is_multiple_of(2))
+                    .with_context(|| format!("invalid analysis data {info:?}"))?,
+            );
+        }
         Ok(Analysis {
             start_ply: self.start_ply,
             date: self.date,
-            evals: self
-                .data
-                .split(';')
-                .enumerate()
-                .map(|(index, info)| {
-                    let ply = usize::from(self.start_ply.0) + index + 1;
-                    parse_eval(info, ply.is_multiple_of(2))
-                        .with_context(|| format!("invalid analysis data {info:?}"))
-                })
-                .collect::<anyhow::Result<_>>()?,
+            evals,
         })
     }
 }
@@ -50,7 +56,7 @@ pub struct Analysis {
 
 impl Analysis {
     pub fn aligned(&self, start_ply: Ply, plies: u16) -> Vec<Eval> {
-        let mut aligned = vec![Eval::default(); usize::from(plies)];
+        let mut aligned = vec![Eval::default(); usize::from(plies) + 1];
         for (index, &eval) in self.evals.iter().enumerate() {
             if let Some(slot) = (usize::from(self.start_ply.0) + index)
                 .checked_sub(usize::from(start_ply.0))
@@ -106,14 +112,19 @@ fn parse_eval(info: &str, white_to_move: bool) -> anyhow::Result<Eval> {
 mod tests {
     use super::*;
 
-    fn analysis(start_ply: u16, data: &str) -> anyhow::Result<Analysis> {
+    fn analysis(start_ply: u16, init: Option<&str>, data: &str) -> anyhow::Result<Analysis> {
         RawAnalysis {
             id: "abcdefgh".parse().unwrap(),
             start_ply: Ply(start_ply),
             date: DateTime::from_millis(0),
+            init: init.map(str::to_owned),
             data: data.to_owned(),
         }
         .parse()
+    }
+
+    fn evals(start_ply: u16, data: &str) -> Vec<Eval> {
+        analysis(start_ply, None, data).unwrap().evals[1..].to_vec()
     }
 
     fn cp(cp: i32) -> Eval {
@@ -130,39 +141,57 @@ mod tests {
         }
     }
 
+    const NONE: Eval = Eval {
+        cp: None,
+        mate: None,
+    };
+
     #[test]
     fn test_parse() {
-        let parsed = analysis(0, "9;-22,,c5 Qa4,YI;;,-3,Qh5 g6 Qxf7#,d1h5;,5;x,7").unwrap();
         assert_eq!(
-            parsed.evals,
-            [cp(9), cp(-22), Eval::default(), mate(-3), mate(5), mate(7)]
+            evals(0, "9;-22,,c5 Qa4,YI;;,-3,Qh5 g6 Qxf7#,d1h5;,5;x,7"),
+            [cp(9), cp(-22), NONE, mate(-3), mate(5), mate(7)]
         );
-        assert!(analysis(0, "1,2,3,4,5").is_err());
-        assert!(analysis(0, "1,2,3,4,,").is_ok());
-        assert!(analysis(0, ",99999").is_err());
+        assert!(analysis(0, None, "1,2,3,4,5").is_err());
+        assert!(analysis(0, None, "1,2,3,4,,").is_ok());
+        assert!(analysis(0, None, ",99999").is_err());
+    }
+
+    #[test]
+    fn test_init() {
+        assert_eq!(analysis(0, None, "5").unwrap().evals, [NONE, cp(5)]);
+        assert_eq!(analysis(0, Some("19"), "5").unwrap().evals, [cp(19), cp(5)]);
+        assert_eq!(
+            analysis(0, Some(",-4"), "5").unwrap().evals,
+            [mate(-4), cp(5)]
+        );
+        assert_eq!(
+            analysis(0, Some("1,2,3,4,5"), "5").unwrap().evals,
+            [NONE, cp(5)]
+        );
     }
 
     #[test]
     fn test_mate_given() {
-        assert_eq!(analysis(0, ",+0").unwrap().evals, [mate(0)]);
-        assert_eq!(analysis(0, ";,+0").unwrap().evals, [Eval::default(); 2]);
-        assert_eq!(analysis(0, ",-0").unwrap().evals, [Eval::default()]);
-        assert_eq!(analysis(0, ";,-0").unwrap().evals[1], mate(0));
-        assert_eq!(analysis(0, ";,0").unwrap().evals[1], mate(0));
-        assert_eq!(analysis(1, ",-0").unwrap().evals, [mate(0)]);
+        assert_eq!(evals(0, ",+0"), [mate(0)]);
+        assert_eq!(evals(0, ";,+0"), [NONE; 2]);
+        assert_eq!(evals(0, ",-0"), [NONE]);
+        assert_eq!(evals(0, ";,-0")[1], mate(0));
+        assert_eq!(evals(0, ";,0")[1], mate(0));
+        assert_eq!(evals(1, ",-0"), [mate(0)]);
     }
 
     #[test]
     fn test_aligned() {
-        let parsed = analysis(0, "1;2;3").unwrap();
-        assert_eq!(parsed.aligned(Ply(0), 2), [cp(1), cp(2)]);
+        let parsed = analysis(0, Some("10"), "1;2;3").unwrap();
+        assert_eq!(parsed.aligned(Ply(0), 2), [cp(10), cp(1), cp(2)]);
         assert_eq!(
             parsed.aligned(Ply(0), 4),
-            [cp(1), cp(2), cp(3), Eval::default()]
+            [cp(10), cp(1), cp(2), cp(3), NONE]
         );
-        assert_eq!(parsed.aligned(Ply(1), 3), [cp(2), cp(3), Eval::default()]);
-        let parsed = analysis(1, "1;2").unwrap();
-        assert_eq!(parsed.aligned(Ply(1), 2), [cp(1), cp(2)]);
-        assert_eq!(parsed.aligned(Ply(0), 3), [Eval::default(), cp(1), cp(2)]);
+        assert_eq!(parsed.aligned(Ply(1), 3), [cp(1), cp(2), cp(3), NONE]);
+        let parsed = analysis(1, None, "1;2").unwrap();
+        assert_eq!(parsed.aligned(Ply(1), 2), [NONE, cp(1), cp(2)]);
+        assert_eq!(parsed.aligned(Ply(0), 3), [NONE, NONE, cp(1), cp(2)]);
     }
 }
