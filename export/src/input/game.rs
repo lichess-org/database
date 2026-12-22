@@ -1,6 +1,7 @@
 use anyhow::bail;
 use mongodb::bson::{self, DateTime, Document, doc};
 use serde::Deserialize;
+use shakmaty::fen::Fen;
 
 use crate::input::{GameId, UserId};
 
@@ -135,7 +136,7 @@ pub struct RawGame {
     #[serde(default, rename = "st")]
     pub start_ply: Ply,
     #[serde(rename = "if")]
-    pub initial_fen: Option<String>,
+    pub initial_fen: Option<Fen>,
 
     #[serde(rename = "hp")]
     pub huffman_moves: Option<bson::Binary>,
