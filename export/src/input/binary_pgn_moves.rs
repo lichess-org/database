@@ -3,8 +3,6 @@ use mongodb::bson::Binary;
 use serde::Deserialize;
 use shakmaty::{CastlingSide, File, Rank, Role, Square, san::San};
 
-use crate::input::Ply;
-
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(from = "Binary")]
 pub struct BinaryPgnMoves(Vec<u8>);
@@ -16,10 +14,10 @@ impl From<Binary> for BinaryPgnMoves {
 }
 
 impl BinaryPgnMoves {
-    pub fn decode(&self, plies: Ply) -> anyhow::Result<Vec<San>> {
-        let mut sans = Vec::with_capacity(usize::from(plies.0));
+    pub fn decode(&self, plies: u16) -> anyhow::Result<Vec<San>> {
+        let mut sans = Vec::with_capacity(usize::from(plies));
         let mut bytes = &self.0[..];
-        while sans.len() < usize::from(plies.0) {
+        while sans.len() < usize::from(plies) {
             let Some(&b1) = bytes.first() else {
                 break;
             };
@@ -172,7 +170,7 @@ mod tests {
 
     fn decode(bytes: &[u8], plies: u16) -> Vec<String> {
         BinaryPgnMoves(bytes.into())
-            .decode(Ply(plies))
+            .decode(plies)
             .unwrap()
             .iter()
             .map(ToString::to_string)
@@ -215,7 +213,7 @@ mod tests {
 
     #[test]
     fn test_invalid() {
-        let decode = |bytes: &[u8]| BinaryPgnMoves(bytes.into()).decode(Ply(10));
+        let decode = |bytes: &[u8]| BinaryPgnMoves(bytes.into()).decode(10);
         assert!(decode(&[(1 << 6) + pos("f3")]).is_err());
         assert!(decode(&[(1 << 6) + pos("f3"), 0]).is_err());
         assert!(decode(&[(1 << 6) + pos("f3"), (4 << 5) + (3 << 3)]).is_err());

@@ -5,8 +5,6 @@ use mongodb::bson::Binary;
 use serde::Deserialize;
 use shakmaty::{Chess, Color, Move, Position, Role, Square, attacks};
 
-use crate::input::Ply;
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(from = "Binary")]
 pub struct HuffmanMoves(Vec<u8>);
@@ -18,15 +16,15 @@ impl From<Binary> for HuffmanMoves {
 }
 
 impl HuffmanMoves {
-    pub fn decode(&self, plies: Ply) -> anyhow::Result<Vec<Move>> {
+    pub fn decode(&self, plies: u16) -> anyhow::Result<Vec<Move>> {
         let mut reader = BitReader {
             bytes: &self.0,
             pos: 0,
         };
         let mut pos = Chess::default();
-        let mut moves = Vec::with_capacity(usize::from(plies.0));
+        let mut moves = Vec::with_capacity(usize::from(plies));
         let mut keys = Vec::new();
-        for _ in 0..plies.0 {
+        for _ in 0..plies {
             let rank = read_rank(&mut reader)?;
             let legals = pos.legal_moves();
             ensure!(
@@ -448,7 +446,7 @@ mod tests {
     }
 
     fn decode(bytes: &[u8], plies: u16) -> anyhow::Result<String> {
-        let moves = HuffmanMoves(bytes.into()).decode(Ply(plies))?;
+        let moves = HuffmanMoves(bytes.into()).decode(plies)?;
         let mut pos = Chess::default();
         Ok(moves
             .into_iter()

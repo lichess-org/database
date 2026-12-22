@@ -258,7 +258,7 @@ impl RawGame {
     }
 
     pub fn moves(&self) -> anyhow::Result<Moves> {
-        let plies = Ply(self.ply.0.saturating_sub(self.start_ply.0));
+        let plies = self.ply.0.saturating_sub(self.start_ply.0);
         Ok(match &self.huffman_moves {
             Some(huffman_moves) => {
                 ensure!(
