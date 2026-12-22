@@ -10,25 +10,27 @@ jobs:
   openjdk21:
     runs-on: ubuntu-latest
     steps:
-
-      - name: Checkout current branch
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v7
       - name: Setup sbt
         uses: sbt/setup-sbt@v1
-
       - name: Setup JVM
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
           cache: sbt
-
       - name: Build project
         run: sbt compile
-
       - name: Test project
         run: sbt test
-
       - name: Check Formatting
         run: sbt scalafmtCheckAll
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: export
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
