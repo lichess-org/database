@@ -3,6 +3,15 @@ use shakmaty::{
     variant::{VariantPosition, WithPosition},
 };
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackedMoves(Vec<u8>);
+
+impl PackedMoves {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 pub struct PackedMovesEncoder {
     writer: BitWriter,
 }
@@ -38,12 +47,12 @@ impl PackedMovesEncoder {
         });
     }
 
-    pub fn finish(mut self) -> Vec<u8> {
+    pub fn finish(mut self) -> PackedMoves {
         self.writer.write(1, 1);
         if self.writer.len > 0 {
             self.writer.buf.push(self.writer.acc as u8);
         }
-        self.writer.buf
+        PackedMoves(self.writer.buf)
     }
 }
 
@@ -229,7 +238,7 @@ mod tests {
         }
         let bytes = encoder.finish();
 
-        let mut reader = BitReader::terminated(&bytes);
+        let mut reader = BitReader::terminated(bytes.as_bytes());
         let mut pos = start;
         for m in moves {
             let decoded = decode_move(&mut reader, &pos);
@@ -274,6 +283,9 @@ mod tests {
 
     #[test]
     fn test_empty() {
-        assert_eq!(PackedMovesEncoder::with_capacity(0).finish(), [1]);
+        assert_eq!(
+            PackedMovesEncoder::with_capacity(0).finish().as_bytes(),
+            [1]
+        );
     }
 }

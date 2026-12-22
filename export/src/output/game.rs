@@ -18,7 +18,7 @@ use shakmaty::{ByColor, KnownOutcome};
 
 use crate::{
     input::{Clock, GameId, LilaStatus, LilaVariant, Ply, Speed},
-    output::PlayerId,
+    output::{PackedMoves, PlayerId},
 };
 
 #[derive(Debug, Copy, Clone)]
@@ -108,7 +108,7 @@ pub struct Game {
     pub plies: u16,
     pub draw_offers: Option<Vec<Ply>>,
     pub issues: Vec<Issue>,
-    pub moves: Vec<u8>,
+    pub moves: PackedMoves,
     pub eval_cp: Option<Vec<Option<i32>>>,
     pub eval_mate: Option<Vec<Option<i16>>>,
     pub clocks: Option<Vec<i32>>,
@@ -221,7 +221,7 @@ impl GameColumns {
             self.issues.values().append_value(issue.as_str());
         }
         self.issues.append(true);
-        self.moves.append_value(&game.moves);
+        self.moves.append_value(game.moves.as_bytes());
         self.eval_cp
             .append_option(game.eval_cp.as_deref().map(|evals| evals.iter().copied()));
         self.eval_mate

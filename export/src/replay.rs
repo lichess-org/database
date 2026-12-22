@@ -2,10 +2,10 @@ use shakmaty::{
     KnownOutcome, Move, Outcome, Position, Rank, Role, san::San, variant::VariantPosition,
 };
 
-use crate::output::{Issue, PackedMovesEncoder};
+use crate::output::{Issue, PackedMoves, PackedMovesEncoder};
 
 pub struct Replayed {
-    pub moves: Vec<u8>,
+    pub moves: PackedMoves,
     pub issues: Vec<Issue>,
 }
 
