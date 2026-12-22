@@ -9,8 +9,8 @@ use shakmaty::{
 };
 
 use crate::input::{
-    BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, HuffmanMoves, UserId,
-    draw_offers::DRAW_OFFERS_RECORDED_SINCE,
+    Analysis, BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, HuffmanMoves,
+    UserId, draw_offers::DRAW_OFFERS_RECORDED_SINCE,
 };
 
 #[derive(Debug, Copy, Clone, Deserialize)]
@@ -197,6 +197,8 @@ pub struct RawGame {
 
     #[serde(default, rename = "an")]
     pub analysed: bool,
+    #[serde(skip)]
+    pub analysis: Option<Analysis>,
 }
 
 impl RawGame {

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use shakmaty::{ByColor, Color, KnownOutcome};
 
 use crate::{
+    GRACE_MILLIS,
     input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed, Users},
     issues,
     month::Month,
@@ -252,6 +253,17 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         .0
         .checked_sub(raw.start_ply.0)
         .with_context(|| format!("start ply after last ply in {}", raw.id.as_str()))?;
+    let cutoff = Month::from_date_time(raw.last_move)
+        .and_then(Month::next)
+        .context("last move out of range")?
+        .start()
+        .timestamp_millis()
+        + GRACE_MILLIS;
+    let evals = raw
+        .analysis
+        .as_ref()
+        .filter(|analysis| raw.analysed && analysis.date.timestamp_millis() < cutoff)
+        .map(|analysis| analysis.aligned(raw.start_ply, plies));
     let clocks = match (raw.clock, &clock_history) {
         (Some(clock), Some(history)) => clocks(clock, history, raw.start_ply, plies),
         _ => None,
@@ -274,8 +286,10 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         draw_offers: raw.normalized_draw_offers(),
         issues,
         moves: replayed.moves,
-        eval_cp: raw.analysed.then(|| todo!("eval_cp")),
-        eval_mate: raw.analysed.then(|| todo!("eval_mate")),
+        eval_cp: evals
+            .as_ref()
+            .map(|evals| evals.iter().map(|eval| eval.cp).collect()),
+        eval_mate: evals.map(|evals| evals.iter().map(|eval| eval.mate).collect()),
         clocks,
         arena_id: raw.arena_id,
         swiss_id: raw.swiss_id,

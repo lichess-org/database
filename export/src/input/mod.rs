@@ -1,3 +1,4 @@
+mod analysis;
 mod binary_pgn_moves;
 mod clock;
 mod clock_history;
@@ -9,6 +10,7 @@ mod huffman_moves;
 mod user;
 mod user_id;
 
+pub use analysis::{Analysis, RawAnalysis};
 pub use binary_pgn_moves::BinaryPgnMoves;
 pub use clock::{Clock, Speed};
 pub use clock_history::{Centis, ClockHistory};

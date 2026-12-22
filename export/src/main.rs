@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use anyhow::Context as _;
 use clap::Parser;
@@ -14,12 +14,12 @@ mod replay;
 
 use crate::{
     games::{Games, first_missing, load_state},
-    input::Db,
+    input::{Db, GameId, RawGame},
     month::Month,
     players::Players,
 };
 
-const GRACE_MILLIS: i64 = 22 * 24 * 60 * 60 * 1000;
+pub const GRACE_MILLIS: i64 = 22 * 24 * 60 * 60 * 1000;
 
 const BATCH_SIZE: usize = 1000;
 
@@ -70,11 +70,15 @@ fn main() -> anyhow::Result<()> {
     // Scan games
     let mut games = Games::new(args.out.clone(), first_missing, until);
     for ids in state.unfinished.chunks(BATCH_SIZE) {
-        games.push_batch(db.games_by_ids(ids)?, &mut players, &users)?;
+        games.push_batch(
+            with_analyses(&db, db.games_by_ids(ids)?)?,
+            &mut players,
+            &users,
+        )?;
     }
     let mut scanned = 0;
     for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
-        let batch = batch?;
+        let batch = with_analyses(&db, batch?)?;
         scanned += batch.len();
         games.push_batch(batch, &mut players, &users)?;
     }
@@ -82,4 +86,30 @@ fn main() -> anyhow::Result<()> {
     println!("scanned {scanned} games");
 
     Ok(())
+}
+
+fn with_analyses(db: &Db, mut batch: Vec<RawGame>) -> anyhow::Result<Vec<RawGame>> {
+    let ids: Vec<GameId> = batch
+        .iter()
+        .filter(|game| game.analysed)
+        .map(|game| game.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(batch);
+    }
+    let mut analyses = db
+        .analyses(&ids)?
+        .into_iter()
+        .map(|raw| {
+            Ok((
+                raw.id,
+                raw.parse()
+                    .with_context(|| format!("analysis of {}", raw.id))?,
+            ))
+        })
+        .collect::<anyhow::Result<HashMap<_, _>>>()?;
+    for game in &mut batch {
+        game.analysis = analyses.remove(&game.id);
+    }
+    Ok(batch)
 }

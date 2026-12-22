@@ -4,7 +4,7 @@ use mongodb::{
     sync::{Client, Cursor, Database},
 };
 
-use crate::input::{GameId, RawGame, RawUser, Users};
+use crate::input::{GameId, RawAnalysis, RawGame, RawUser, Users};
 
 pub struct Db {
     db: Database,
@@ -63,6 +63,19 @@ impl Db {
             .batch_size(batch_size)
             .run()?
             .map(|game| game.map_err(Into::into))
+            .collect()
+    }
+
+    pub fn analyses(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawAnalysis>> {
+        let batch_size = u32::try_from(ids.len())?.max(1);
+        let ids: Vec<&str> = ids.iter().map(GameId::as_str).collect();
+        self.db
+            .collection::<RawAnalysis>("analysis2")
+            .find(doc! { "_id": { "$in": ids } })
+            .projection(RawAnalysis::projection())
+            .batch_size(batch_size)
+            .run()?
+            .map(|analysis| analysis.map_err(Into::into))
             .collect()
     }
 }
