@@ -23,21 +23,17 @@ impl From<Binary> for ClockHistory {
 
 impl ClockHistory {
     pub fn decode(&self, start: Centis, flagged: bool) -> anyhow::Result<Vec<Centis>> {
-        let mut centis = if self.0.is_empty() {
-            Vec::new()
+        if self.0.is_empty() {
+            Ok(if flagged { vec![Centis(0)] } else { Vec::new() })
         } else {
-            decode(&self.0, start.0)?
-        };
-        if flagged {
-            centis.push(Centis(0));
+            decode(&self.0, start.0, flagged)
         }
-        Ok(centis)
     }
 }
 
 const CENTI_CUTOFF: i32 = 1000;
 
-fn decode(bytes: &[u8], start: i32) -> anyhow::Result<Vec<Centis>> {
+fn decode(bytes: &[u8], start: i32, flagged: bool) -> anyhow::Result<Vec<Centis>> {
     let mut reader = BitReader::new(bytes);
     let truncated_start = start >> 3;
 
@@ -46,9 +42,10 @@ fn decode(bytes: &[u8], start: i32) -> anyhow::Result<Vec<Centis>> {
         num_moves > 0 && usize::try_from(num_moves).is_ok_and(|n| n * 6 <= reader.remaining_bits()),
         "invalid clock history length {num_moves}"
     );
-    let mut values = (0..num_moves)
-        .map(|_| reader.read_signed())
-        .collect::<anyhow::Result<Vec<i32>>>()?;
+    let mut values = Vec::with_capacity(num_moves as usize + usize::from(flagged));
+    for _ in 0..num_moves {
+        values.push(reader.read_signed()?);
+    }
 
     let max_idx = values.len() - 1;
     if max_idx < 32 {
@@ -70,6 +67,9 @@ fn decode(bytes: &[u8], start: i32) -> anyhow::Result<Vec<Centis>> {
             };
     }
     values[max_idx] = values[max_idx].wrapping_shl(3) | reader.read_bits(3)? as i32;
+    if flagged {
+        values.push(0);
+    }
 
     Ok(values.into_iter().map(Centis).collect())
 }

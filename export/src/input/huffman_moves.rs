@@ -42,12 +42,11 @@ impl HuffmanMoves {
                     .iter()
                     .map(move |&m| score(turn, their_pawns, psqt, m)),
             );
-            let nth = nth_largest(&scores, rank);
-            let index = scores
+            let nth = nth_largest(&mut scores, rank);
+            let m = *legals
                 .iter()
-                .position(|&score| score == nth)
+                .find(|&&m| score(turn, their_pawns, psqt, m) == nth)
                 .expect("nth score");
-            let m = legals[index];
             pos.play_unchecked(m);
             moves.push(m);
         }
@@ -105,10 +104,9 @@ fn read_rank(reader: &mut BitReader<'_>) -> anyhow::Result<usize> {
     }
 }
 
-fn nth_largest(scores: &[i32], n: usize) -> i32 {
+fn nth_largest(scores: &mut [i32], n: usize) -> i32 {
     if n >= 16 {
         return *scores
-            .to_vec()
             .select_nth_unstable_by_key(n, |&score| Reverse(score))
             .1;
     }

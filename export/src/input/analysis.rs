@@ -31,7 +31,8 @@ impl RawAnalysis {
             .as_deref()
             .and_then(|init| parse_eval(init, self.start_ply.0.is_multiple_of(2)).ok())
             .unwrap_or_default();
-        let mut evals = vec![init];
+        let mut evals = Vec::with_capacity(self.data.bytes().filter(|&b| b == b';').count() + 2);
+        evals.push(init);
         for (index, info) in self.data.split(';').enumerate() {
             let ply = usize::from(self.start_ply.0) + index + 1;
             evals.push(

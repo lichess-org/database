@@ -320,9 +320,10 @@ fn clocks(
         };
         Some(previous - current + increment)
     };
-    let mut clocks = (0..usize::from(plies))
-        .map(|ply| spent(ply, increment).map(Some))
-        .collect::<Option<Vec<_>>>()?;
+    let mut clocks = Vec::with_capacity(usize::from(plies) + 1);
+    for ply in 0..usize::from(plies) {
+        clocks.push(Some(spent(ply, increment)?));
+    }
     clocks.push(spent(usize::from(plies), 0));
     Some(clocks)
 }

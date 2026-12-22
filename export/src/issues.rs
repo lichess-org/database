@@ -43,17 +43,23 @@ pub fn detect(
 
 fn eval_wrong(evals: &[Eval]) -> bool {
     let evals = evals.get(1..).unwrap_or_default();
-    let mut mates: Vec<u16> = evals
-        .iter()
-        .filter_map(|eval| eval.mate)
-        .map(i16::unsigned_abs)
-        .filter(|&mate| mate > 0)
-        .collect();
-    mates.sort_unstable();
-    evals.len() >= 10
-        && mates
-            .chunk_by(|a, b| a == b)
-            .any(|same| same.len() * 10 >= evals.len() * 8)
+    let mates = || {
+        evals
+            .iter()
+            .filter_map(|eval| eval.mate)
+            .map(i16::unsigned_abs)
+            .filter(|&mate| mate > 0)
+    };
+    let (candidate, _) = mates().fold((0, 0), |(candidate, votes), mate| {
+        if votes == 0 {
+            (mate, 1)
+        } else if mate == candidate {
+            (candidate, votes + 1)
+        } else {
+            (candidate, votes - 1)
+        }
+    });
+    evals.len() >= 10 && mates().filter(|&mate| mate == candidate).count() * 10 >= evals.len() * 8
 }
 
 fn utc(time: &str) -> DateTime {
