@@ -3,7 +3,7 @@ use std::{cmp::Reverse, sync::LazyLock};
 use anyhow::{Context as _, ensure};
 use mongodb::bson::Binary;
 use serde::Deserialize;
-use shakmaty::{Chess, Color, Move, Position, Role, Square, attacks};
+use shakmaty::{Bitboard, Chess, Color, Move, Position, Role, attacks};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(from = "Binary")]
@@ -23,7 +23,7 @@ impl HuffmanMoves {
         };
         let mut pos = Chess::default();
         let mut moves = Vec::with_capacity(usize::from(plies));
-        let mut keys = Vec::new();
+        let mut scores = Vec::new();
         for _ in 0..plies {
             let rank = read_rank(&mut reader)?;
             let legals = pos.legal_moves();
@@ -33,15 +33,21 @@ impl HuffmanMoves {
                 legals.len(),
                 moves.len()
             );
-            keys.clear();
-            keys.extend(
+            let turn = pos.turn();
+            let their_pawns = pos.board().pawns() & pos.them();
+            scores.clear();
+            let psqt = turn.fold_wb(&PSQT_WHITE, &PSQT_BLACK);
+            scores.extend(
                 legals
                     .iter()
-                    .enumerate()
-                    .map(|(i, &m)| u64::from(score(&pos, m)) << 8 | i as u64),
+                    .map(move |&m| score(turn, their_pawns, psqt, m)),
             );
-            let (_, key, _) = keys.select_nth_unstable_by_key(rank, |&key| Reverse(key));
-            let m = legals[(*key & 0xff) as usize];
+            let nth = nth_largest(&scores, rank);
+            let index = scores
+                .iter()
+                .position(|&score| score == nth)
+                .expect("nth score");
+            let m = legals[index];
             pos.play_unchecked(m);
             moves.push(m);
         }
@@ -99,7 +105,28 @@ fn read_rank(reader: &mut BitReader<'_>) -> anyhow::Result<usize> {
     }
 }
 
-fn score(pos: &Chess, m: Move) -> u32 {
+fn nth_largest(scores: &[i32], n: usize) -> i32 {
+    if n >= 16 {
+        return *scores
+            .to_vec()
+            .select_nth_unstable_by_key(n, |&score| Reverse(score))
+            .1;
+    }
+
+    // Equivalent fast path
+    let mut bound = i32::MAX;
+    for _ in 0..=n {
+        bound = scores
+            .iter()
+            .map(|&score| if score < bound { score } else { -1 })
+            .max()
+            .unwrap_or(-1);
+    }
+    bound
+}
+
+#[inline]
+fn score(turn: Color, their_pawns: Bitboard, psqt: &[[i8; 64]; 6], m: Move) -> i32 {
     let (role, from, to, capture, promotion) = match m {
         Move::Normal {
             role,
@@ -112,10 +139,10 @@ fn score(pos: &Chess, m: Move) -> u32 {
         Move::Castle { king, rook } => (Role::King, king, rook, false, None),
         Move::Put { .. } => unreachable!("drop in standard chess"),
     };
-    let turn = pos.turn();
-    let defending_pawns = attacks::pawn_attacks(turn, to) & pos.board().pawns() & pos.them();
-    let move_value = piece_value(turn, role, to) - piece_value(turn, role, from);
-    promotion.map_or(0, |p| role_index(p) << 26)
+    let defending_pawns = attacks::pawn_attacks(turn, to) & their_pawns;
+    let values = &psqt[usize::from(role) - 1];
+    let move_value = i32::from(values[usize::from(to)]) - i32::from(values[usize::from(from)]);
+    (promotion.map_or(0, |p| role_index(p) << 26)
         + (u32::from(capture) << 25)
         + (if defending_pawns.is_empty() {
             6
@@ -124,19 +151,11 @@ fn score(pos: &Chess, m: Move) -> u32 {
         } << 22)
         + (((512 + move_value) as u32) << 12)
         + (u32::from(to) << 6)
-        + u32::from(from)
+        + u32::from(from)) as i32
 }
 
 fn role_index(role: Role) -> u32 {
     u32::from(role) - 1
-}
-
-fn piece_value(turn: Color, role: Role, square: Square) -> i32 {
-    let square = match turn {
-        Color::White => square.flip_vertical(),
-        Color::Black => square,
-    };
-    i32::from(PSQT[usize::from(role) - 1][usize::from(square)])
 }
 
 const CODES: [(u32, u8); 256] = [
@@ -398,39 +417,83 @@ const CODES: [(u32, u8); 256] = [
     (0b1110001101111111101001010111011, 31),
 ];
 
-const PSQT: [[i8; 64]; 6] = [
+#[rustfmt::skip]
+const PSQT_BLACK: [[i8; 64]; 6] = [
     [
-        0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5,
-        5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 21, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10,
-        -31, -31, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0,
+          0,   0,   0,   0,   0,   0,   0,   0,
+         50,  50,  50,  50,  50,  50,  50,  50,
+         10,  10,  20,  30,  30,  20,  10,  10,
+          5,   5,  10,  25,  25,  10,   5,   5,
+          0,   0,   0,  20,  21,   0,   0,   0,
+          5,  -5, -10,   0,   0, -10,  -5,   5,
+          5,  10,  10, -31, -31,  10,  10,   5,
+          0,   0,   0,   0,   0,   0,   0,   0,
     ],
     [
-        -50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15,
-        10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15,
-        15, 11, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50,
+        -50, -40, -30, -30, -30, -30, -40, -50,
+        -40, -20,   0,   0,   0,   0, -20, -40,
+        -30,   0,  10,  15,  15,  10,   0, -30,
+        -30,   5,  15,  20,  20,  15,   5, -30,
+        -30,   0,  15,  20,  20,  15,   0, -30,
+        -30,   5,  10,  15,  15,  11,   5, -30,
+        -40, -20,   0,   5,   5,   0, -20, -40,
+        -50, -40, -30, -30, -30, -30, -40, -50,
     ],
     [
-        -20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5,
-        0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10,
-        10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20,
+        -20, -10, -10, -10, -10, -10, -10, -20,
+        -10,   0,   0,   0,   0,   0,   0, -10,
+        -10,   0,   5,  10,  10,   5,   0, -10,
+        -10,   5,   5,  10,  10,   5,   5, -10,
+        -10,   0,  10,  10,  10,  10,   0, -10,
+        -10,  10,  10,  10,  10,  10,  10, -10,
+        -10,   5,   0,   0,   0,   0,   5, -10,
+        -20, -10, -10, -10, -10, -10, -10, -20,
     ],
     [
-        0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0,
-        0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0,
-        -5, 0, 0, 0, 5, 5, 0, 0, 0,
+          0,   0,   0,   0,   0,   0,   0,   0,
+          5,  10,  10,  10,  10,  10,  10,   5,
+         -5,   0,   0,   0,   0,   0,   0,  -5,
+         -5,   0,   0,   0,   0,   0,   0,  -5,
+         -5,   0,   0,   0,   0,   0,   0,  -5,
+         -5,   0,   0,   0,   0,   0,   0,  -5,
+         -5,   0,   0,   0,   0,   0,   0,  -5,
+          0,   0,   0,   5,   5,   0,   0,   0,
     ],
     [
-        -20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0,
-        -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0,
-        5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20,
+        -20, -10, -10,  -5,  -5, -10, -10, -20,
+        -10,   0,   0,   0,   0,   0,   0, -10,
+        -10,   0,   5,   5,   5,   5,   0, -10,
+         -5,   0,   5,   5,   5,   5,   0,  -5,
+          0,   0,   5,   5,   5,   5,   0,  -5,
+        -10,   5,   5,   5,   5,   5,   0, -10,
+        -10,   0,   5,   0,   0,   0,   0, -10,
+        -20, -10, -10,  -5,  -5, -10, -10, -20,
     ],
     [
-        -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40,
-        -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40,
-        -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 0,
-        30, 10, 0, 0, 10, 30, 0,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -20, -30, -30, -40, -40, -30, -30, -20,
+        -10, -20, -20, -20, -20, -20, -20, -10,
+         20,  20,   0,   0,   0,   0,  20,  20,
+          0,  30,  10,   0,   0,  10,  30,   0,
     ],
 ];
+
+const PSQT_WHITE: [[i8; 64]; 6] = {
+    let mut flipped = [[0; 64]; 6];
+    let mut role = 0;
+    while role < 6 {
+        let mut square = 0;
+        while square < 64 {
+            flipped[role][square] = PSQT_BLACK[role][square ^ 0x38];
+            square += 1;
+        }
+        role += 1;
+    }
+    flipped
+};
 
 #[cfg(test)]
 mod tests {
