@@ -111,7 +111,7 @@ fn main() -> anyhow::Result<()> {
 
     // Scan games
     let mut scanned = 0;
-    for batch in db.games(scan_from, scan_until, BATCH_SIZE)? {
+    for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = batch?;
         process_batch(&batch);
         scanned += batch.len();

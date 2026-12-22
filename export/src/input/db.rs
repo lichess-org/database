@@ -38,7 +38,7 @@ impl Db {
         Ok(users)
     }
 
-    pub fn games(
+    pub fn rated_games(
         &self,
         from: DateTime,
         until: DateTime,
@@ -47,7 +47,7 @@ impl Db {
         let cursor = self
             .db
             .collection::<RawGame>("game5")
-            .find(doc! { "ca": { "$gte": from, "$lt": until } })
+            .find(doc! { "ca": { "$gte": from, "$lt": until }, "ra": true })
             .projection(game_projection())
             .sort(doc! { "ca": 1 })
             .batch_size(u32::try_from(batch_size)?)
