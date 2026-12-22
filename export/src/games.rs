@@ -183,12 +183,10 @@ impl fmt::Display for PartitionKey {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Partition {
     Existing,
-    Open {
-        buffer: Box<GameColumns>,
-        target: Box<Target>,
-    },
+    Open { buffer: GameColumns, target: Target },
 }
 
 impl Partition {
@@ -197,8 +195,8 @@ impl Partition {
             return Ok(Partition::Existing);
         }
         Ok(Partition::Open {
-            buffer: Box::new(GameColumns::new()),
-            target: Box::new(Target::create(out, key)?),
+            buffer: GameColumns::new(),
+            target: Target::create(out, key)?,
         })
     }
 
