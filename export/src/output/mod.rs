@@ -1,3 +1,4 @@
+mod columns;
 mod game;
 mod packed_moves;
 mod player;

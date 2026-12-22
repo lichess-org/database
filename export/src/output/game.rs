@@ -6,19 +6,18 @@ use arrow::{
         RecordBatch, StringBuilder, TimestampMillisecondBuilder, UInt8Builder, UInt16Builder,
         UInt32Builder,
     },
-    datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit},
+    datatypes::{DataType, Field, SchemaRef, TimeUnit},
 };
 use mongodb::bson::DateTime;
-use parquet::{
-    basic::{Compression, Encoding, ZstdLevel},
-    file::properties::{EnabledStatistics, WriterProperties},
-    schema::types::ColumnPath,
-};
+use parquet::{basic::Encoding, file::properties::WriterProperties};
 use shakmaty::{ByColor, KnownOutcome};
 
 use crate::{
     input::{Clock, GameId, LilaStatus, LilaVariant, Ply, Speed},
-    output::{PackedMoves, PlayerId},
+    output::{
+        PackedMoves, PlayerId,
+        columns::{self, Column, list},
+    },
 };
 
 #[derive(Debug, Copy, Clone)]
@@ -229,164 +228,105 @@ impl GameColumns {
             .append_option(game.clocks.as_deref().map(|clocks| clocks.iter().copied()));
     }
 
-    pub fn schema() -> SchemaRef {
-        Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Utf8, false),
-            Field::new("variant", DataType::Utf8, false),
-            Field::new("speed", DataType::Utf8, false),
-            Field::new("arena_id", DataType::Utf8, true),
-            Field::new("swiss_id", DataType::Utf8, true),
-            Field::new("white_player_id", DataType::UInt32, false),
-            Field::new("black_player_id", DataType::UInt32, false),
-            Field::new("white_bot", DataType::Boolean, false),
-            Field::new("black_bot", DataType::Boolean, false),
-            Field::new("white_rating", DataType::Int16, true),
-            Field::new("black_rating", DataType::Int16, true),
-            Field::new("white_rating_diff", DataType::Int16, true),
-            Field::new("black_rating_diff", DataType::Int16, true),
-            Field::new("result", DataType::Utf8, false),
-            Field::new("termination", DataType::Utf8, false),
-            Field::new(
+    fn columns() -> [Column; 29] {
+        [
+            // id: 6.00 B/game
+            Column::new("id", DataType::Utf8, false).zstd(15),
+            // variant: 0.002 B/game
+            Column::new("variant", DataType::Utf8, false).dictionary(),
+            // speed: 0.002 B/game
+            Column::new("speed", DataType::Utf8, false).dictionary(),
+            // {arena,swiss}_id: 0.16 B/game
+            Column::new("arena_id", DataType::Utf8, true).dictionary(),
+            Column::new("swiss_id", DataType::Utf8, true).dictionary(),
+            // {white,black}_player_id: 5.87 B/game
+            Column::new("white_player_id", DataType::UInt32, false)
+                .dictionary()
+                .dictionary_page_size_limit(64 << 20),
+            Column::new("black_player_id", DataType::UInt32, false)
+                .dictionary()
+                .dictionary_page_size_limit(64 << 20),
+            // {white,black}_bot: 0.03 B/game
+            Column::new("white_bot", DataType::Boolean, false),
+            Column::new("black_bot", DataType::Boolean, false),
+            // {white,black}_rating: 2.82 B/game
+            Column::new("white_rating", DataType::Int16, true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(15),
+            Column::new("black_rating", DataType::Int16, true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(15),
+            // {white,black}_rating_diff: 1.47 B/game
+            Column::new("white_rating_diff", DataType::Int16, true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(15),
+            Column::new("black_rating_diff", DataType::Int16, true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(15),
+            // result: 0.32 B/game
+            Column::new("result", DataType::Utf8, false).dictionary(),
+            // termination: 0.32 B/game
+            Column::new("termination", DataType::Utf8, false).dictionary(),
+            // start: 2.08 B/game
+            Column::new(
                 "start",
                 DataType::Timestamp(TimeUnit::Millisecond, Some("UTC".into())),
                 false,
-            ),
-            Field::new(
+            )
+            .encoding(Encoding::DELTA_BINARY_PACKED)
+            .zstd(15),
+            // last_move: 0.12 B/game
+            Column::new(
                 "last_move",
                 DataType::Timestamp(TimeUnit::Millisecond, Some("UTC".into())),
                 false,
-            ),
-            Field::new("clock_initial", DataType::UInt32, true),
-            Field::new("clock_increment", DataType::UInt8, true),
-            Field::new("white_berserk", DataType::Boolean, false),
-            Field::new("black_berserk", DataType::Boolean, false),
-            Field::new("fen", DataType::Utf8, true),
-            Field::new("plies", DataType::UInt16, false),
-            Field::new(
-                "draw_offers",
-                DataType::List(Arc::new(Field::new_list_field(DataType::UInt16, false))),
-                true,
-            ),
-            Field::new(
-                "issues",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Utf8, false))),
-                false,
-            ),
-            Field::new("moves", DataType::Binary, false),
-            Field::new(
-                "eval_cp",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, true))),
-                true,
-            ),
-            Field::new(
-                "eval_mate",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Int16, true))),
-                true,
-            ),
-            Field::new(
-                "clocks",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, true))),
-                true,
-            ),
-        ]))
+            )
+            .encoding(Encoding::DELTA_BINARY_PACKED)
+            .zstd(15),
+            // clock_initial: 0.18 B/game
+            Column::new("clock_initial", DataType::UInt32, true).dictionary(),
+            // clock_increment: 0.16 B/game
+            Column::new("clock_increment", DataType::UInt8, true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(15),
+            // {white,black}_berserk: 0.04 B/game
+            Column::new("white_berserk", DataType::Boolean, false),
+            Column::new("black_berserk", DataType::Boolean, false),
+            // fen: 0.01 B/game
+            Column::new("fen", DataType::Utf8, true).dictionary(),
+            // plies: 0.88 B/game
+            Column::new("plies", DataType::UInt16, false).encoding(Encoding::BYTE_STREAM_SPLIT),
+            // draw_offers: 0.05 B/game
+            Column::new("draw_offers", list(DataType::UInt16, false), true).dictionary(),
+            // issues: 0.002 B/game
+            Column::new("issues", list(DataType::Utf8, false), false).dictionary(),
+            // moves: 50.55 B/game
+            Column::new("moves", DataType::Binary, false)
+                .encoding(Encoding::DELTA_LENGTH_BYTE_ARRAY)
+                .uncompressed(),
+            // eval_cp, eval_mate: 8.84 B/game
+            Column::new("eval_cp", list(DataType::Int32, true), true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(19),
+            Column::new("eval_mate", list(DataType::Int16, true), true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(19),
+            // clocks: 31.54 B/game
+            Column::new("clocks", list(DataType::Int32, true), true)
+                .encoding(Encoding::BYTE_STREAM_SPLIT)
+                .zstd(1),
+        ]
+    }
+
+    pub fn schema() -> SchemaRef {
+        columns::schema(&Self::columns())
     }
 
     pub fn writer_properties() -> WriterProperties {
-        let zstd1 = Compression::ZSTD(ZstdLevel::try_new(1).unwrap());
-        let zstd3 = Compression::ZSTD(ZstdLevel::try_new(3).unwrap());
-        let zstd15 = Compression::ZSTD(ZstdLevel::try_new(15).unwrap());
-        let zstd19 = Compression::ZSTD(ZstdLevel::try_new(19).unwrap());
-
-        WriterProperties::builder()
-            .set_statistics_enabled(EnabledStatistics::Page)
-            .set_compression(zstd3)
-            .set_dictionary_enabled(false)
-            .set_max_row_group_row_count(Some(ROW_GROUP_SIZE))
-            // id: 6.00 B/game
-            .set_column_compression(ColumnPath::from("id"), zstd15)
-            // variant: 0.002 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("variant"), true)
-            // speed: 0.002 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("speed"), true)
-            // {arena,swiss}_id: 0.16 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("arena_id"), true)
-            .set_column_dictionary_enabled(ColumnPath::from("swiss_id"), true)
-            // {white,black}_player_id: 5.87 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("white_player_id"), true)
-            .set_column_dictionary_enabled(ColumnPath::from("black_player_id"), true)
-            .set_column_dictionary_page_size_limit(ColumnPath::from("white_player_id"), 64 << 20)
-            .set_column_dictionary_page_size_limit(ColumnPath::from("black_player_id"), 64 << 20)
-            // {white,black}_bot: 0.03 B/game
-            // {white,black}_rating: 2.82 B/game
-            .set_column_compression(ColumnPath::from("white_rating"), zstd15)
-            .set_column_compression(ColumnPath::from("black_rating"), zstd15)
-            .set_column_encoding(
-                ColumnPath::from("white_rating"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            .set_column_encoding(
-                ColumnPath::from("black_rating"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            // {white,black}_rating_diff: 1.47 B/game
-            .set_column_compression(ColumnPath::from("white_rating_diff"), zstd15)
-            .set_column_compression(ColumnPath::from("black_rating_diff"), zstd15)
-            .set_column_encoding(
-                ColumnPath::from("white_rating_diff"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            .set_column_encoding(
-                ColumnPath::from("black_rating_diff"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            // result: 0.32 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("result"), true)
-            // termination: 0.32 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("termination"), true)
-            // start: 2.08 B/game
-            .set_column_compression(ColumnPath::from("start"), zstd15)
-            .set_column_encoding(ColumnPath::from("start"), Encoding::DELTA_BINARY_PACKED)
-            // last_move: 0.12 B/game
-            .set_column_compression(ColumnPath::from("last_move"), zstd15)
-            .set_column_encoding(ColumnPath::from("last_move"), Encoding::DELTA_BINARY_PACKED)
-            // clock_initial: 0.18 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("clock_initial"), true)
-            // clock_increment: 0.16 B/game
-            .set_column_compression(ColumnPath::from("clock_increment"), zstd15)
-            .set_column_encoding(
-                ColumnPath::from("clock_increment"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            // {white,black}_berserk: 0.04 B/game
-            // fen: 0.01 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("fen"), true)
-            // plies: 0.88 B/game
-            .set_column_encoding(ColumnPath::from("plies"), Encoding::BYTE_STREAM_SPLIT)
-            // draw_offers: 0.05 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("draw_offers.list.item"), true)
-            // issues: 0.002 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("issues.list.item"), true)
-            // moves: 50.55 B/game
-            .set_column_compression(ColumnPath::from("moves"), Compression::UNCOMPRESSED)
-            .set_column_encoding(ColumnPath::from("moves"), Encoding::DELTA_LENGTH_BYTE_ARRAY)
-            // eval_cp, eval_mate: 8.84 B/game
-            .set_column_compression(ColumnPath::from("eval_cp.list.item"), zstd19)
-            .set_column_compression(ColumnPath::from("eval_mate.list.item"), zstd19)
-            .set_column_encoding(
-                ColumnPath::from("eval_cp.list.item"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            .set_column_encoding(
-                ColumnPath::from("eval_mate.list.item"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            // clocks: 31.54 B/game
-            .set_column_compression(ColumnPath::from("clocks.list.item"), zstd1)
-            .set_column_encoding(
-                ColumnPath::from("clocks.list.item"),
-                Encoding::BYTE_STREAM_SPLIT,
-            )
-            .build()
+        columns::writer_properties(
+            &Self::columns(),
+            WriterProperties::builder().set_max_row_group_row_count(Some(ROW_GROUP_SIZE)),
+        )
     }
 
     pub fn len(&self) -> usize {
@@ -433,5 +373,157 @@ impl GameColumns {
             ],
         )
         .expect("record batch")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shakmaty::Color;
+
+    use super::*;
+    use crate::output::{PackedMovesEncoder, columns::tests::roundtrip};
+
+    fn date_time(s: &str) -> DateTime {
+        DateTime::parse_rfc3339_str(s).unwrap()
+    }
+
+    #[test]
+    fn test_roundtrip() {
+        let full = Game {
+            id: "abcdefgh".parse().unwrap(),
+            variant: LilaVariant::Chess960,
+            arena_id: Some("arena123".to_owned()),
+            swiss_id: Some("swiss456".to_owned()),
+            player_id: ByColor {
+                white: PlayerId(1),
+                black: PlayerId(2),
+            },
+            bot: ByColor {
+                white: true,
+                black: false,
+            },
+            rating: ByColor {
+                white: Some(1500),
+                black: Some(1600),
+            },
+            rating_diff: ByColor {
+                white: Some(-5),
+                black: Some(6),
+            },
+            result: KnownOutcome::Decisive {
+                winner: Color::Black,
+            },
+            termination: Termination::TimeForfeit,
+            start: date_time("2026-11-01T10:00:00Z"),
+            last_move: date_time("2026-11-01T10:05:00Z"),
+            clock: Some(Clock {
+                limit_seconds: 180,
+                increment_seconds: 2,
+            }),
+            berserk: ByColor {
+                white: false,
+                black: true,
+            },
+            fen: Some("bbnrkrqn/pppppppp/8/8/8/8/PPPPPPPP/BBNRKRQN w KQkq - 0 1".to_owned()),
+            plies: 3,
+            draw_offers: Some(vec![Ply(2)]),
+            issues: vec![Issue::SelfPlay, Issue::ResultSuspect],
+            moves: PackedMovesEncoder::with_capacity(0).finish(),
+            eval_cp: Some(vec![None, Some(10), Some(20), None]),
+            eval_mate: Some(vec![Some(7), None, None, Some(-1)]),
+            clocks: Some(vec![Some(2), Some(3), Some(4), None]),
+        };
+        let empty = Game {
+            id: "ABCDEFGH".parse().unwrap(),
+            variant: LilaVariant::Standard,
+            arena_id: None,
+            swiss_id: None,
+            player_id: ByColor {
+                white: PlayerId(2),
+                black: PlayerId(1),
+            },
+            bot: ByColor {
+                white: false,
+                black: true,
+            },
+            rating: ByColor {
+                white: None,
+                black: None,
+            },
+            rating_diff: ByColor {
+                white: None,
+                black: None,
+            },
+            result: KnownOutcome::Draw,
+            termination: Termination::Normal,
+            start: date_time("2026-11-02T00:00:00Z"),
+            last_move: date_time("2026-11-30T23:59:59Z"),
+            clock: None,
+            berserk: ByColor {
+                white: true,
+                black: false,
+            },
+            fen: None,
+            plies: 0,
+            draw_offers: None,
+            issues: Vec::new(),
+            moves: PackedMovesEncoder::with_capacity(0).finish(),
+            eval_cp: None,
+            eval_mate: None,
+            clocks: None,
+        };
+
+        let mut columns = GameColumns::new();
+        columns.push(&full);
+        columns.push(&empty);
+        let rows = roundtrip(
+            &columns.take_record_batch(),
+            GameColumns::writer_properties(),
+        );
+
+        let expected = [
+            ("id", "abcdefgh", "ABCDEFGH"),
+            ("variant", "chess960", "standard"),
+            ("speed", "blitz", "correspondence"),
+            ("arena_id", "arena123", ""),
+            ("swiss_id", "swiss456", ""),
+            ("white_player_id", "1", "2"),
+            ("black_player_id", "2", "1"),
+            ("white_bot", "true", "false"),
+            ("black_bot", "false", "true"),
+            ("white_rating", "1500", ""),
+            ("black_rating", "1600", ""),
+            ("white_rating_diff", "-5", ""),
+            ("black_rating_diff", "6", ""),
+            ("result", "0-1", "1/2-1/2"),
+            ("termination", "Time forfeit", "Normal"),
+            ("start", "2026-11-01T10:00:00", "2026-11-02T00:00:00"),
+            ("last_move", "2026-11-01T10:05:00", "2026-11-30T23:59:59"),
+            ("clock_initial", "180", ""),
+            ("clock_increment", "2", ""),
+            ("white_berserk", "false", "true"),
+            ("black_berserk", "true", "false"),
+            (
+                "fen",
+                "bbnrkrqn/pppppppp/8/8/8/8/PPPPPPPP/BBNRKRQN w KQkq - 0 1",
+                "",
+            ),
+            ("plies", "3", "0"),
+            ("draw_offers", "[2]", ""),
+            ("issues", "[self_play, result_suspect]", "[]"),
+            ("moves", "01", "01"),
+            ("eval_cp", "[, 10, 20, ]", ""),
+            ("eval_mate", "[7, , , -1]", ""),
+            ("clocks", "[2, 3, 4, ]", ""),
+        ];
+        let expected_full: Vec<(String, String)> = expected
+            .iter()
+            .map(|&(name, full, _)| (name.to_owned(), full.to_owned()))
+            .collect();
+        let expected_empty: Vec<(String, String)> = expected
+            .iter()
+            .map(|&(name, _, empty)| (name.to_owned(), empty.to_owned()))
+            .collect();
+        assert_eq!(rows, [expected_full, expected_empty]);
     }
 }

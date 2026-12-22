@@ -2,16 +2,14 @@ use std::sync::Arc;
 
 use arrow::{
     array::{BooleanBuilder, RecordBatch, StringBuilder, UInt32Builder},
-    datatypes::{DataType, Field, Schema, SchemaRef},
+    datatypes::{DataType, SchemaRef},
 };
 use parquet::{
-    basic::{Compression, Encoding, ZstdLevel},
-    file::{
-        metadata::SortingColumn,
-        properties::{EnabledStatistics, WriterProperties},
-    },
-    schema::types::ColumnPath,
+    basic::Encoding,
+    file::{metadata::SortingColumn, properties::WriterProperties},
 };
+
+use crate::output::columns::{self, Column};
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub struct PlayerId(pub u32);
@@ -59,29 +57,28 @@ impl PlayerColumns {
         self.bot.append_value(player.bot);
     }
 
+    fn columns() -> [Column; 4] {
+        [
+            Column::new("id", DataType::UInt32, false).encoding(Encoding::DELTA_BINARY_PACKED),
+            Column::new("name", DataType::Utf8, false).encoding(Encoding::DELTA_LENGTH_BYTE_ARRAY),
+            Column::new("title", DataType::Utf8, true).dictionary(),
+            Column::new("bot", DataType::Boolean, false),
+        ]
+    }
+
     pub fn schema() -> SchemaRef {
-        Arc::new(Schema::new(vec![
-            Field::new("id", DataType::UInt32, false),
-            Field::new("name", DataType::Utf8, false),
-            Field::new("title", DataType::Utf8, true),
-            Field::new("bot", DataType::Boolean, false),
-        ]))
+        columns::schema(&Self::columns())
     }
 
     pub fn writer_properties() -> WriterProperties {
-        WriterProperties::builder()
-            .set_statistics_enabled(EnabledStatistics::Page)
-            .set_compression(Compression::ZSTD(ZstdLevel::try_new(3).unwrap()))
-            .set_dictionary_enabled(false)
-            .set_column_encoding(ColumnPath::from("id"), Encoding::DELTA_BINARY_PACKED)
-            .set_column_encoding(ColumnPath::from("name"), Encoding::DELTA_LENGTH_BYTE_ARRAY)
-            .set_column_dictionary_enabled(ColumnPath::from("title"), true)
-            .set_sorting_columns(Some(vec![SortingColumn {
+        columns::writer_properties(
+            &Self::columns(),
+            WriterProperties::builder().set_sorting_columns(Some(vec![SortingColumn {
                 column_idx: 0,
                 descending: false,
                 nulls_first: false,
-            }]))
-            .build()
+            }])),
+        )
     }
 
     pub fn take_record_batch(&mut self) -> RecordBatch {
@@ -107,5 +104,49 @@ impl<'a> FromIterator<BorrowedPlayer<'a>> for PlayerColumns {
             columns.push(&player);
         }
         columns
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::output::columns::tests::roundtrip;
+
+    #[test]
+    fn test_roundtrip() {
+        let mut columns: PlayerColumns = [
+            BorrowedPlayer {
+                id: PlayerId(0),
+                name: "DrNykterstein",
+                title: Some("GM"),
+                bot: false,
+            },
+            BorrowedPlayer {
+                id: PlayerId(1),
+                name: "maia1",
+                title: None,
+                bot: true,
+            },
+        ]
+        .into_iter()
+        .collect();
+        let rows = roundtrip(
+            &columns.take_record_batch(),
+            PlayerColumns::writer_properties(),
+        );
+        let row = |values: [&str; 4]| -> Vec<(String, String)> {
+            ["id", "name", "title", "bot"]
+                .into_iter()
+                .zip(values)
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            rows,
+            [
+                row(["0", "DrNykterstein", "GM", "false"]),
+                row(["1", "maia1", "", "true"])
+            ]
+        );
     }
 }

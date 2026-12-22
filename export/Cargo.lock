@@ -884,6 +884,7 @@ dependencies = [
  "anyhow",
  "arrow",
  "bson 3.1.0",
+ "bytes",
  "clap",
  "indexmap",
  "jiff",
