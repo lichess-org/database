@@ -166,8 +166,8 @@ pub struct RawGame {
     #[serde(rename = "iid")]
     pub swiss_id: Option<String>,
 
-    #[serde(rename = "do")]
-    pub draw_offers: Option<DrawOffers>,
+    #[serde(default, rename = "do")]
+    pub draw_offers: DrawOffers,
 
     #[serde(default, rename = "an")]
     pub analysed: bool,
@@ -214,13 +214,8 @@ impl RawGame {
     }
 
     pub fn draw_offers_by_color(&self) -> Option<ByColor<Vec<Ply>>> {
-        (self.start >= DRAW_OFFERS_RECORDED_SINCE).then(|| {
-            ByColor::new_with(|color| {
-                self.draw_offers
-                    .as_ref()
-                    .map_or_else(Vec::new, |offers| offers.by_color(color, self.start_ply))
-            })
-        })
+        (self.start >= DRAW_OFFERS_RECORDED_SINCE)
+            .then(|| ByColor::new_with(|color| self.draw_offers.by_color(color, self.start_ply)))
     }
 
     pub fn projection() -> Document {
