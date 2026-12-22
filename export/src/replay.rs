@@ -9,15 +9,35 @@ pub struct Replayed {
     pub issues: Vec<Issue>,
 }
 
-pub fn replay(mut pos: VariantPosition, sans: &[San], result: KnownOutcome) -> Replayed {
-    let mut encoder = PackedMovesEncoder::with_capacity(sans.len());
+pub trait ReplayMove {
+    fn resolve(&self, pos: &VariantPosition) -> Option<Move>;
+}
+
+impl ReplayMove for San {
+    fn resolve(&self, pos: &VariantPosition) -> Option<Move> {
+        resolve(pos, *self)
+    }
+}
+
+impl ReplayMove for Move {
+    fn resolve(&self, _pos: &VariantPosition) -> Option<Move> {
+        Some(*self)
+    }
+}
+
+pub fn replay<M: ReplayMove>(
+    mut pos: VariantPosition,
+    moves: &[M],
+    result: KnownOutcome,
+) -> Replayed {
+    let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
     let mut issues = Vec::new();
     let mut complete = true;
-    for &san in sans {
+    for m in moves {
         if pos.is_insufficient_material() {
             push_once(&mut issues, Issue::MovesAfterEnd);
         }
-        let Some(m) = resolve(&pos, san) else {
+        let Some(m) = m.resolve(&pos) else {
             let issue = if pos.is_variant_end() || pos.legal_moves().is_empty() {
                 Issue::MovesAfterEnd
             } else {

@@ -5,6 +5,7 @@ mod db;
 mod draw_offers;
 mod game;
 mod game_id;
+mod huffman_moves;
 mod user;
 mod user_id;
 
@@ -13,7 +14,8 @@ pub use clock::{Clock, Speed};
 pub use clock_history::{Centis, ClockHistory};
 pub use db::Db;
 pub use draw_offers::DrawOffers;
-pub use game::{LilaStatus, LilaVariant, Ply, RawGame};
+pub use game::{LilaStatus, LilaVariant, Moves, Ply, RawGame};
 pub use game_id::GameId;
+pub use huffman_moves::HuffmanMoves;
 pub use user::{RawUser, Users};
 pub use user_id::UserId;

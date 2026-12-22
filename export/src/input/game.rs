@@ -1,15 +1,15 @@
-use anyhow::{anyhow, bail};
-use mongodb::bson::{self, DateTime, Document, doc};
+use anyhow::{anyhow, bail, ensure};
+use mongodb::bson::{DateTime, Document, doc};
 use serde::Deserialize;
 use shakmaty::{
-    ByColor, CastlingMode, Color, EnPassantMode, PositionError,
+    ByColor, CastlingMode, Color, EnPassantMode, Move, PositionError,
     fen::Fen,
     san::San,
     variant::{Variant, VariantPosition},
 };
 
 use crate::input::{
-    BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, UserId,
+    BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, HuffmanMoves, UserId,
     draw_offers::DRAW_OFFERS_RECORDED_SINCE,
 };
 
@@ -54,6 +54,11 @@ impl TryFrom<i32> for LilaStatus {
             _ => bail!("invalid status: {}", value),
         })
     }
+}
+
+pub enum Moves {
+    Sans(Vec<San>),
+    Huffman(Vec<Move>),
 }
 
 #[derive(Debug, Copy, Clone, Default, Deserialize, PartialEq, Eq, Hash)]
@@ -164,7 +169,7 @@ pub struct RawGame {
     pub initial_fen: Option<Fen>,
 
     #[serde(rename = "hp")]
-    pub huffman_moves: Option<bson::Binary>,
+    pub huffman_moves: Option<HuffmanMoves>,
     #[serde(default, rename = "pg")]
     pub binary_pgn_moves: BinaryPgnMoves,
 
@@ -250,12 +255,19 @@ impl RawGame {
         )))
     }
 
-    pub fn sans(&self) -> anyhow::Result<Vec<San>> {
+    pub fn moves(&self) -> anyhow::Result<Moves> {
         let plies = Ply(self.ply.0.saturating_sub(self.start_ply.0));
-        if self.huffman_moves.is_some() {
-            todo!("huffman moves");
-        }
-        self.binary_pgn_moves.decode(plies)
+        Ok(match &self.huffman_moves {
+            Some(huffman_moves) => {
+                ensure!(
+                    self.variant == LilaVariant::Standard && self.initial_fen.is_none(),
+                    "huffman moves in {:?} game",
+                    self.variant
+                );
+                Moves::Huffman(huffman_moves.decode(plies)?)
+            }
+            None => Moves::Sans(self.binary_pgn_moves.decode(plies)?),
+        })
     }
 
     pub fn normalized_draw_offers(&self) -> Option<Vec<Ply>> {

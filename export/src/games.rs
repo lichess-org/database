@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use shakmaty::{ByColor, Color, KnownOutcome};
 
 use crate::{
-    input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Ply, RawGame, Speed, Users},
+    input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed, Users},
     issues,
     month::Month,
     output::{Game, GameColumns, Termination},
@@ -240,7 +240,11 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
     };
     let fen = raw.normalized_fen()?.map(|fen| fen.to_string());
     let result = KnownOutcome::from_winner(raw.winner());
-    let replayed = replay::replay(raw.initial_position()?, &raw.sans()?, result);
+    let pos = raw.initial_position()?;
+    let replayed = match raw.moves()? {
+        Moves::Sans(sans) => replay::replay(pos, &sans, result),
+        Moves::Huffman(moves) => replay::replay(pos, &moves, result),
+    };
     let issues = issues::detect(&raw, user_ids, replayed.issues);
     let plies = raw
         .ply
