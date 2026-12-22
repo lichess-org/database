@@ -3,7 +3,7 @@ use mongodb::bson::{self, DateTime, Document, doc};
 use serde::Deserialize;
 use shakmaty::fen::Fen;
 
-use crate::input::{GameId, UserId};
+use crate::input::{Clock, GameId, UserId};
 
 #[derive(Debug, Deserialize)]
 #[serde(try_from = "i32")]
@@ -144,7 +144,7 @@ pub struct RawGame {
     pub binary_pgn_moves: Option<bson::Binary>,
 
     #[serde(rename = "c")]
-    pub clock: Option<bson::Binary>,
+    pub clock: Option<Clock>,
     #[serde(rename = "cw")]
     pub white_clock_history: Option<bson::Binary>,
     #[serde(rename = "cb")]

@@ -3,7 +3,8 @@ use std::sync::Arc;
 use arrow::{
     array::{
         ArrayBuilder as _, BinaryBuilder, BooleanBuilder, Int16Builder, Int32Builder, ListBuilder,
-        RecordBatch, StringBuilder, TimestampMillisecondBuilder, UInt16Builder, UInt32Builder,
+        RecordBatch, StringBuilder, TimestampMillisecondBuilder, UInt8Builder, UInt16Builder,
+        UInt32Builder,
     },
     datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit},
 };
@@ -16,41 +17,9 @@ use parquet::{
 use shakmaty::ByColor;
 
 use crate::{
-    input::{GameId, LilaVariant},
+    input::{Clock, GameId, LilaVariant, Speed},
     output::PlayerId,
 };
-
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum Speed {
-    UltraBullet,
-    Bullet,
-    Blitz,
-    Rapid,
-    Classical,
-    Correspondence,
-}
-
-impl Speed {
-    pub const ALL: [Speed; 6] = [
-        Speed::UltraBullet,
-        Speed::Bullet,
-        Speed::Blitz,
-        Speed::Rapid,
-        Speed::Classical,
-        Speed::Correspondence,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Speed::UltraBullet => "ultraBullet",
-            Speed::Bullet => "bullet",
-            Speed::Blitz => "blitz",
-            Speed::Rapid => "rapid",
-            Speed::Classical => "classical",
-            Speed::Correspondence => "correspondence",
-        }
-    }
-}
 
 #[derive(Debug, Copy, Clone)]
 pub enum GameResult {
@@ -83,7 +52,6 @@ pub enum Issue {}
 pub struct Game {
     pub id: GameId,
     pub variant: LilaVariant,
-    pub speed: Speed,
     pub arena_id: Option<String>,
     pub swiss_id: Option<String>,
     pub player_id: ByColor<PlayerId>,
@@ -94,8 +62,7 @@ pub struct Game {
     pub termination: Termination,
     pub start: DateTime,
     pub last_move: DateTime,
-    pub clock_initial: Option<u32>,
-    pub clock_increment: Option<u16>,
+    pub clock: Option<Clock>,
     pub berserk: ByColor<bool>,
     pub fen: Option<String>,
     pub plies: u16,
@@ -104,6 +71,12 @@ pub struct Game {
     pub moves: Vec<u8>,
     pub eval_cp: Vec<Option<i32>>,
     pub eval_mate: Vec<Option<i32>>,
+}
+
+impl Game {
+    pub fn speed(&self) -> Speed {
+        self.clock.map_or(Speed::Correspondence, Clock::speed)
+    }
 }
 
 pub struct GameColumns {
@@ -121,7 +94,7 @@ pub struct GameColumns {
     start: TimestampMillisecondBuilder,
     last_move: TimestampMillisecondBuilder,
     clock_initial: UInt32Builder,
-    clock_increment: UInt16Builder,
+    clock_increment: UInt8Builder,
     berserk: ByColor<BooleanBuilder>,
     fen: StringBuilder,
     plies: UInt16Builder,
@@ -150,7 +123,7 @@ impl GameColumns {
             start: TimestampMillisecondBuilder::new(),
             last_move: TimestampMillisecondBuilder::new(),
             clock_initial: UInt32Builder::new(),
-            clock_increment: UInt16Builder::new(),
+            clock_increment: UInt8Builder::new(),
             berserk: ByColor::new_with(|_| BooleanBuilder::new()),
             fen: StringBuilder::new(),
             plies: UInt16Builder::new(),
@@ -166,7 +139,7 @@ impl GameColumns {
     pub fn push(&mut self, game: &Game) {
         self.id.append_value(game.id.as_str());
         self.variant.append_value(game.variant.as_str());
-        self.speed.append_value(game.speed.as_str());
+        self.speed.append_value(game.speed().as_str());
         self.arena_id.append_option(game.arena_id.as_deref());
         self.swiss_id.append_option(game.swiss_id.as_deref());
         for (id_column, id) in self.player_id.as_mut().zip(game.player_id) {
@@ -185,8 +158,10 @@ impl GameColumns {
         self.termination.append_value(game.termination.as_str());
         self.start.append_value(todo!());
         self.last_move.append_value(todo!());
-        self.clock_initial.append_option(game.clock_initial);
-        self.clock_increment.append_option(game.clock_increment);
+        self.clock_initial
+            .append_option(game.clock.map(|clock| clock.limit_seconds));
+        self.clock_increment
+            .append_option(game.clock.map(|clock| clock.increment_seconds));
         for (berserk_column, berserk) in self.berserk.as_mut().zip(game.berserk) {
             berserk_column.append_value(berserk);
         }

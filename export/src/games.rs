@@ -12,9 +12,9 @@ use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    input::{GameId, LilaStatus, LilaVariant, RawGame, Users},
+    input::{GameId, LilaStatus, LilaVariant, RawGame, Speed, Users},
     month::Month,
-    output::{Game, GameColumns, Speed},
+    output::{Game, GameColumns},
     players::{Players, PlayersFingerprint},
 };
 
@@ -241,7 +241,7 @@ impl PartitionKey {
         Ok(PartitionKey {
             month: Month::from_date_time(game.last_move).context("last move before 1970")?,
             variant: game.variant,
-            speed: game.speed,
+            speed: game.speed(),
         })
     }
 
