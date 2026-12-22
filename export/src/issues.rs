@@ -1,3 +1,5 @@
+use std::{ops::Range, sync::LazyLock};
+
 use mongodb::bson::DateTime;
 use shakmaty::{Bitboard, ByColor, Color};
 
@@ -54,19 +56,29 @@ fn eval_wrong(evals: &[Eval]) -> bool {
             .any(|same| same.len() * 10 >= evals.len() * 8)
 }
 
+fn utc(time: &str) -> DateTime {
+    DateTime::parse_rfc3339_str(time).expect("valid incident time")
+}
+
+static OPENING_EVALS: LazyLock<Range<DateTime>> =
+    LazyLock::new(|| utc("2020-07-31T11:01:00Z")..utc("2020-08-15T12:58:00Z"));
+
+static NNUE: LazyLock<Range<DateTime>> =
+    LazyLock::new(|| utc("2020-11-29T00:00:00Z")..utc("2020-12-28T00:00:00Z"));
+
+static RATINGS: LazyLock<Range<DateTime>> =
+    LazyLock::new(|| utc("2022-12-23T09:19:00Z")..utc("2022-12-23T09:25:00Z"));
+
+static OUTAGES: LazyLock<[Range<DateTime>; 2]> = LazyLock::new(|| {
+    [
+        utc("2021-03-08T06:51:00Z")..utc("2021-03-08T06:56:00Z"),
+        utc("2021-03-12T07:02:00Z")..utc("2021-03-12T07:07:00Z"),
+    ]
+});
+
 fn eval_suspect(variant: LilaVariant, date: DateTime) -> bool {
-    let utc = |year, month, day, hour, minute| {
-        DateTime::builder()
-            .year(year)
-            .month(month)
-            .day(day)
-            .hour(hour)
-            .minute(minute)
-            .build()
-            .expect("valid engine incident time")
-    };
-    let opening_evals = utc(2020, 7, 31, 11, 1) <= date && date < utc(2020, 8, 15, 12, 58);
-    let nnue = utc(2020, 11, 29, 0, 0) <= date && date < utc(2020, 12, 28, 0, 0);
+    let opening_evals = OPENING_EVALS.contains(&date);
+    let nnue = NNUE.contains(&date);
     match variant {
         LilaVariant::Standard | LilaVariant::FromPosition => false,
         LilaVariant::Chess960 => opening_evals,
@@ -83,34 +95,7 @@ fn fen_castling_wrong(raw: &RawGame) -> bool {
 }
 
 fn rating_suspect(raw: &RawGame) -> bool {
-    let utc = |minute| {
-        DateTime::builder()
-            .year(2022)
-            .month(12)
-            .day(23)
-            .hour(9)
-            .minute(minute)
-            .build()
-            .expect("valid rating incident time")
-    };
-    utc(19) <= raw.start && raw.start < utc(25)
-}
-
-fn outages() -> [(DateTime, DateTime); 2] {
-    let utc = |day, hour, minute| {
-        DateTime::builder()
-            .year(2021)
-            .month(3)
-            .day(day)
-            .hour(hour)
-            .minute(minute)
-            .build()
-            .expect("valid outage time")
-    };
-    [
-        (utc(8, 6, 51), utc(8, 6, 56)),
-        (utc(12, 7, 2), utc(12, 7, 7)),
-    ]
+    RATINGS.contains(&raw.start)
 }
 
 fn result_suspect(raw: &RawGame, plies: u16, clock_history: Option<&ByColor<Vec<Centis>>>) -> bool {
@@ -126,18 +111,16 @@ fn result_suspect(raw: &RawGame, plies: u16, clock_history: Option<&ByColor<Vec<
     let max_remaining_millis = (i64::from(clock.limit_seconds)
         + i64::from(clock.increment_seconds) * i64::from(plies))
         * 1000;
-    outages().into_iter().any(|(from, until)| {
-        raw.start < until
-            && raw.last_move < until
-            && (raw.last_move >= from
-                || (raw.last_move.timestamp_millis() + max_remaining_millis
-                    >= from.timestamp_millis()
-                    && raw.last_move.timestamp_millis()
-                        + clock_history
-                            .and_then(|history| final_turn_millis(raw, plies, history))
-                            .unwrap_or(max_remaining_millis)
-                        >= from.timestamp_millis()))
-    })
+    let end = DateTime::from_millis(
+        raw.last_move.timestamp_millis()
+            + clock_history
+                .and_then(|history| final_turn_millis(raw, plies, history))
+                .unwrap_or(max_remaining_millis)
+                .min(max_remaining_millis),
+    );
+    OUTAGES
+        .iter()
+        .any(|outage| raw.start < outage.end && raw.last_move < outage.end && end >= outage.start)
 }
 
 fn final_turn_millis(raw: &RawGame, plies: u16, history: &ByColor<Vec<Centis>>) -> Option<i64> {

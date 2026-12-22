@@ -10,20 +10,18 @@ use anyhow::Context as _;
 use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
-use shakmaty::{ByColor, Color, KnownOutcome};
+use shakmaty::{ByColor, Color, EnPassantMode, KnownOutcome, fen::Fen};
 
 use crate::{
     input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
     issues,
     month::Month,
-    output::{Game, GameColumns, Termination},
+    output::{Game, GameColumns, ROW_GROUP_SIZE, Termination},
     players::{Players, PlayersFingerprint},
     replay,
 };
 
 const MIN_ROUTE_THRESHOLD: usize = 100_000;
-
-const ROW_GROUP_SIZE: usize = 1 << 20;
 
 const MAX_FILE_SIZE: usize = 1 << 30;
 
@@ -232,12 +230,14 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
     let Some(termination) = Termination::from_status(raw.status) else {
         return Ok(None);
     };
-    let Ok(user_ids) = ByColor::try_new_with(|color| raw.user_id(color).ok_or(())) else {
+    let (Some(white), Some(black)) = (raw.user_id(Color::White), raw.user_id(Color::Black)) else {
         return Ok(None);
     };
-    let fen = raw.normalized_fen()?.map(|fen| fen.to_string());
+    let user_ids = ByColor { white, black };
     let result = KnownOutcome::from_winner(raw.winner());
     let pos = raw.initial_position()?;
+    let fen = (raw.variant != LilaVariant::Standard)
+        .then(|| Fen::from_position(&pos, EnPassantMode::Legal).to_string());
     let replayed = match raw.moves()? {
         Moves::Sans(sans) => replay::replay(pos, &sans, result),
         Moves::Huffman(moves) => replay::replay(pos, &moves, result),
@@ -258,10 +258,14 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         analysis.zip(evals.as_deref()),
         replayed.issues,
     );
-    let clocks = match (raw.clock, &clock_history) {
-        (Some(clock), Some(history)) => clocks(clock, history, raw.start_ply, plies),
-        _ => None,
-    };
+    let clocks = raw
+        .clock
+        .zip(clock_history.as_ref())
+        .and_then(|(clock, history)| clocks(clock, history, raw.start_ply, plies));
+    let (eval_cp, eval_mate) = evals
+        .as_deref()
+        .map(|evals| evals.iter().map(|eval| (eval.cp, eval.mate)).unzip())
+        .unzip();
     Ok(Some(Game {
         id: raw.id,
         variant: raw.variant,
@@ -280,10 +284,8 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         draw_offers: raw.normalized_draw_offers(),
         issues,
         moves: replayed.moves,
-        eval_cp: evals
-            .as_ref()
-            .map(|evals| evals.iter().map(|eval| eval.cp).collect()),
-        eval_mate: evals.map(|evals| evals.iter().map(|eval| eval.mate).collect()),
+        eval_cp,
+        eval_mate,
         clocks,
         arena_id: raw.arena_id,
         swiss_id: raw.swiss_id,
@@ -344,7 +346,7 @@ impl PartitionKey {
         })
     }
 
-    fn dir(&self, out: &Path) -> PathBuf {
+    fn dir(self, out: &Path) -> PathBuf {
         out.join("games")
             .join(self.variant.as_str())
             .join(self.speed.as_str())

@@ -1,8 +1,8 @@
-use anyhow::{Context as _, anyhow, bail, ensure};
+use anyhow::{Context as _, anyhow, ensure};
 use mongodb::bson::{DateTime, Document, doc};
 use serde::Deserialize;
 use shakmaty::{
-    ByColor, CastlingMode, Color, EnPassantMode, Move, PositionError,
+    ByColor, CastlingMode, Color, Move, PositionError,
     fen::Fen,
     san::San,
     variant::{Variant, VariantPosition},
@@ -15,6 +15,7 @@ use crate::input::{
 
 #[derive(Debug, Copy, Clone, Deserialize)]
 #[serde(try_from = "i32")]
+#[repr(i32)]
 pub enum LilaStatus {
     Created = 10,
     Started = 20,
@@ -32,27 +33,33 @@ pub enum LilaStatus {
     VariantEnd = 60,
 }
 
+impl LilaStatus {
+    const ALL: [LilaStatus; 14] = [
+        LilaStatus::Created,
+        LilaStatus::Started,
+        LilaStatus::Aborted,
+        LilaStatus::Mate,
+        LilaStatus::Resign,
+        LilaStatus::Stalemate,
+        LilaStatus::Timeout,
+        LilaStatus::Draw,
+        LilaStatus::OutOfTime,
+        LilaStatus::Cheat,
+        LilaStatus::NoStart,
+        LilaStatus::UnknownFinish,
+        LilaStatus::InsufficientMaterialClaim,
+        LilaStatus::VariantEnd,
+    ];
+}
+
 impl TryFrom<i32> for LilaStatus {
     type Error = anyhow::Error;
 
-    fn try_from(value: i32) -> Result<Self, Self::Error> {
-        Ok(match value {
-            10 => LilaStatus::Created,
-            20 => LilaStatus::Started,
-            25 => LilaStatus::Aborted,
-            30 => LilaStatus::Mate,
-            31 => LilaStatus::Resign,
-            32 => LilaStatus::Stalemate,
-            33 => LilaStatus::Timeout,
-            34 => LilaStatus::Draw,
-            35 => LilaStatus::OutOfTime,
-            36 => LilaStatus::Cheat,
-            37 => LilaStatus::NoStart,
-            38 => LilaStatus::UnknownFinish,
-            39 => LilaStatus::InsufficientMaterialClaim,
-            60 => LilaStatus::VariantEnd,
-            _ => bail!("invalid status: {}", value),
-        })
+    fn try_from(value: i32) -> anyhow::Result<LilaStatus> {
+        LilaStatus::ALL
+            .into_iter()
+            .find(|&status| status as i32 == value)
+            .with_context(|| format!("invalid status: {value}"))
     }
 }
 
@@ -63,6 +70,7 @@ pub enum Moves {
 
 #[derive(Debug, Copy, Clone, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(try_from = "i32")]
+#[repr(i32)]
 pub enum LilaVariant {
     #[default]
     Standard = 1,
@@ -127,20 +135,11 @@ impl From<LilaVariant> for Variant {
 impl TryFrom<i32> for LilaVariant {
     type Error = anyhow::Error;
 
-    fn try_from(value: i32) -> Result<Self, Self::Error> {
-        Ok(match value {
-            1 => LilaVariant::Standard,
-            2 => LilaVariant::Chess960,
-            3 => LilaVariant::FromPosition,
-            4 => LilaVariant::KingOfTheHill,
-            5 => LilaVariant::ThreeCheck,
-            6 => LilaVariant::Antichess,
-            7 => LilaVariant::Atomic,
-            8 => LilaVariant::Horde,
-            9 => LilaVariant::RacingKings,
-            10 => LilaVariant::Crazyhouse,
-            _ => bail!("invalid variant id: {}", value),
-        })
+    fn try_from(value: i32) -> anyhow::Result<LilaVariant> {
+        LilaVariant::ALL
+            .into_iter()
+            .find(|&variant| variant as i32 == value)
+            .with_context(|| format!("invalid variant id: {value}"))
     }
 }
 
@@ -247,16 +246,6 @@ impl RawGame {
         })
     }
 
-    pub fn normalized_fen(&self) -> anyhow::Result<Option<Fen>> {
-        if self.variant == LilaVariant::Standard {
-            return Ok(None);
-        }
-        Ok(Some(Fen::from_position(
-            &self.initial_position()?,
-            EnPassantMode::Legal,
-        )))
-    }
-
     pub fn plies(&self) -> anyhow::Result<u16> {
         self.ply
             .0
@@ -299,7 +288,6 @@ impl RawGame {
             "c": 1,
             "cw": 1,
             "cb": 1,
-            "cd": 1,
             "us": 1,
             "p0": 1,
             "p1": 1,
@@ -324,14 +312,14 @@ pub struct RawPlayer {
 impl RawPlayer {
     pub fn rating(&self) -> Option<i16> {
         self.rating
-            .filter(|rating| (0..=4000).contains(rating))
             .and_then(|rating| i16::try_from(rating).ok())
+            .filter(|rating| (0..=4000).contains(rating))
     }
 
     pub fn rating_diff(&self) -> Option<i16> {
         self.rating_diff
-            .filter(|diff| (-1000..=1000).contains(diff))
             .and_then(|diff| i16::try_from(diff).ok())
+            .filter(|diff| (-1000..=1000).contains(diff))
     }
 
     pub fn berserked(&self) -> bool {

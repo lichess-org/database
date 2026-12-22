@@ -32,7 +32,6 @@ pub fn replay<M: ReplayMove>(
 ) -> Replayed {
     let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
     let mut issues = Vec::new();
-    let mut complete = true;
     for m in moves {
         if pos.is_insufficient_material() {
             push_once(&mut issues, Issue::MovesAfterEnd);
@@ -44,13 +43,12 @@ pub fn replay<M: ReplayMove>(
                 Issue::IllegalMove
             };
             push_once(&mut issues, issue);
-            complete = false;
             break;
         };
         encoder.encode_next(&pos, m);
         pos.play_unchecked(m);
     }
-    if complete && issues.is_empty() {
+    if issues.is_empty() {
         match pos.outcome() {
             Outcome::Known(outcome) if pos.is_variant_end() || pos.legal_moves().is_empty() => {
                 if outcome != result {

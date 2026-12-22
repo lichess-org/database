@@ -33,17 +33,15 @@ impl Clock {
     }
 
     fn from_bytes(bytes: &[u8]) -> Option<Clock> {
-        match *bytes {
-            [limit, increment, _, _, _, _, _, _, ..] => Some(Clock {
-                limit_seconds: if limit <= 180 {
-                    u32::from(limit) * 60
-                } else {
-                    (u32::from(limit) - 180) * 15
-                },
-                increment_seconds: increment,
-            }),
-            _ => None,
-        }
+        let &[limit, increment, ..] = bytes.first_chunk::<8>()?;
+        Some(Clock {
+            limit_seconds: if limit <= 180 {
+                u32::from(limit) * 60
+            } else {
+                (u32::from(limit) - 180) * 15
+            },
+            increment_seconds: increment,
+        })
     }
 }
 

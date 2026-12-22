@@ -1,4 +1,4 @@
-use anyhow::{Context as _, bail};
+use anyhow::{Context as _, bail, ensure};
 use mongodb::bson::Binary;
 use serde::Deserialize;
 use shakmaty::{CastlingSide, File, Rank, Role, Square, san::San};
@@ -47,21 +47,24 @@ fn square(b: u8) -> Square {
 }
 
 fn check_suffix(bits: u8) -> anyhow::Result<()> {
-    if bits > 2 {
-        bail!("invalid check suffix {bits}");
-    }
+    ensure!(bits <= 2, "invalid check suffix {bits}");
     Ok(())
 }
 
-fn piece(bits: u8) -> anyhow::Result<Result<Role, CastlingSide>> {
+enum Piece {
+    Role(Role),
+    Castle(CastlingSide),
+}
+
+fn piece(bits: u8) -> anyhow::Result<Piece> {
     Ok(match bits {
-        1 => Ok(Role::King),
-        2 => Ok(Role::Queen),
-        3 => Ok(Role::Rook),
-        4 => Ok(Role::Knight),
-        5 => Ok(Role::Bishop),
-        6 => Err(CastlingSide::KingSide),
-        7 => Err(CastlingSide::QueenSide),
+        1 => Piece::Role(Role::King),
+        2 => Piece::Role(Role::Queen),
+        3 => Piece::Role(Role::Rook),
+        4 => Piece::Role(Role::Knight),
+        5 => Piece::Role(Role::Bishop),
+        6 => Piece::Castle(CastlingSide::KingSide),
+        7 => Piece::Castle(CastlingSide::QueenSide),
         _ => bail!("invalid piece {bits}"),
     })
 }
@@ -94,7 +97,7 @@ fn simple_piece(b1: u8, b2: u8) -> anyhow::Result<San> {
         });
     }
     Ok(match piece(b2 >> 5)? {
-        Ok(role) => San::Normal {
+        Piece::Role(role) => San::Normal {
             role,
             file: None,
             rank: None,
@@ -102,7 +105,7 @@ fn simple_piece(b1: u8, b2: u8) -> anyhow::Result<San> {
             to: square(b1),
             promotion: None,
         },
-        Err(side) => San::Castle(side),
+        Piece::Castle(side) => San::Castle(side),
     })
 }
 
@@ -143,7 +146,7 @@ fn full_pawn(b1: u8, b2: u8) -> anyhow::Result<San> {
 
 fn full_piece(b1: u8, b2: u8, b3: u8) -> anyhow::Result<San> {
     check_suffix((b2 & 0x1f) >> 3)?;
-    let Ok(role) = piece(b2 >> 5)? else {
+    let Piece::Role(role) = piece(b2 >> 5)? else {
         bail!("castling with disambiguation");
     };
     let (file, rank) = match b3 >> 6 {

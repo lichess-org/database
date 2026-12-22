@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{cmp::Reverse, sync::LazyLock};
 
 use anyhow::{Context as _, ensure};
 use mongodb::bson::Binary;
@@ -38,9 +38,9 @@ impl HuffmanMoves {
                 legals
                     .iter()
                     .enumerate()
-                    .map(|(i, m)| u64::from(score(&pos, m)) << 8 | i as u64),
+                    .map(|(i, &m)| u64::from(score(&pos, m)) << 8 | i as u64),
             );
-            let (_, key, _) = keys.select_nth_unstable_by(rank, |a, b| b.cmp(a));
+            let (_, key, _) = keys.select_nth_unstable_by_key(rank, |&key| Reverse(key));
             let m = legals[(*key & 0xff) as usize];
             pos.play_unchecked(m);
             moves.push(m);
@@ -99,8 +99,8 @@ fn read_rank(reader: &mut BitReader<'_>) -> anyhow::Result<usize> {
     }
 }
 
-fn score(pos: &Chess, m: &Move) -> u32 {
-    let (role, from, to, capture, promotion) = match *m {
+fn score(pos: &Chess, m: Move) -> u32 {
+    let (role, from, to, capture, promotion) = match m {
         Move::Normal {
             role,
             from,
@@ -128,7 +128,7 @@ fn score(pos: &Chess, m: &Move) -> u32 {
 }
 
 fn role_index(role: Role) -> u32 {
-    role as u32 - 1
+    u32::from(role) - 1
 }
 
 fn piece_value(turn: Color, role: Role, square: Square) -> i32 {
@@ -136,7 +136,7 @@ fn piece_value(turn: Color, role: Role, square: Square) -> i32 {
         Color::White => square.flip_vertical(),
         Color::Black => square,
     };
-    i32::from(PSQT[role as usize - 1][usize::from(square)])
+    i32::from(PSQT[usize::from(role) - 1][usize::from(square)])
 }
 
 const CODES: [(u32, u8); 256] = [

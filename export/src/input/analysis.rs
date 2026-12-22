@@ -76,36 +76,25 @@ pub struct Eval {
 }
 
 fn parse_eval(info: &str, white_to_move: bool) -> anyhow::Result<Eval> {
-    let mut fields: Vec<&str> = info.split(',').collect();
-    while fields.last().is_some_and(|field| field.is_empty()) {
-        fields.pop();
-    }
-    ensure!(fields.len() <= 4, "too many fields");
-    let cp_field = fields.first().copied().unwrap_or_default();
-    let mate_field = fields.get(1).copied().unwrap_or_default();
+    let mut fields = info.trim_end_matches(',').split(',');
+    let cp_field = fields.next().unwrap_or_default();
+    let mate_field = fields.next().unwrap_or_default();
+    ensure!(fields.nth(2).is_none(), "too many fields");
     if let Ok(cp) = cp_field.parse() {
         return Ok(Eval {
             cp: Some(cp),
             mate: None,
         });
     }
-    let white_mated = match mate_field {
-        "+0" => false,
-        _ => match mate_field.parse::<i32>() {
-            Ok(0) => true,
-            Ok(mate) => {
-                return Ok(Eval {
-                    cp: None,
-                    mate: Some(i16::try_from(mate).context("mate out of range")?),
-                });
-            }
-            Err(_) => return Ok(Eval::default()),
-        },
+    let mate = match mate_field.parse::<i32>() {
+        Ok(0) => {
+            let white_mated = mate_field != "+0";
+            (white_mated == white_to_move).then_some(0)
+        }
+        Ok(mate) => Some(i16::try_from(mate).context("mate out of range")?),
+        Err(_) => None,
     };
-    Ok(Eval {
-        cp: None,
-        mate: (white_mated == white_to_move).then_some(0),
-    })
+    Ok(Eval { cp: None, mate })
 }
 
 #[cfg(test)]

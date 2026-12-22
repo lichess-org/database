@@ -8,7 +8,7 @@ use arrow::{
     },
     datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit},
 };
-use bson::DateTime;
+use mongodb::bson::DateTime;
 use parquet::{
     basic::{Compression, Encoding, ZstdLevel},
     file::properties::{EnabledStatistics, WriterProperties},
@@ -88,6 +88,8 @@ impl Issue {
         }
     }
 }
+
+pub const ROW_GROUP_SIZE: usize = 1 << 20;
 
 pub struct Game {
     pub id: GameId,
@@ -216,10 +218,8 @@ impl GameColumns {
                 .as_deref()
                 .map(|plies| plies.iter().map(|ply| Some(ply.0))),
         );
-        for issue in &game.issues {
-            self.issues.values().append_value(issue.as_str());
-        }
-        self.issues.append(true);
+        self.issues
+            .append_value(game.issues.iter().map(|issue| Some(issue.as_str())));
         self.moves.append_value(game.moves.as_bytes());
         self.eval_cp
             .append_option(game.eval_cp.as_deref().map(|evals| evals.iter().copied()));
@@ -301,6 +301,7 @@ impl GameColumns {
             .set_statistics_enabled(EnabledStatistics::Page)
             .set_compression(zstd3)
             .set_dictionary_enabled(false)
+            .set_max_row_group_row_count(Some(ROW_GROUP_SIZE))
             // id: 6.00 B/game
             .set_column_compression(ColumnPath::from("id"), zstd15)
             // variant: 0.002 B/game
