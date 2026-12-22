@@ -1,6 +1,5 @@
 use std::{
-    ffi::OsStr,
-    fmt, fs, io, iter,
+    fmt, io, iter,
     path::{Path, PathBuf},
 };
 
@@ -46,21 +45,7 @@ impl PartitionKey {
     }
 
     pub fn exists(&self, out: &Path) -> io::Result<bool> {
-        let entries = match fs::read_dir(self.dir(out)) {
-            Ok(entries) => entries,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
-            Err(err) => return Err(err),
-        };
-        for entry in entries {
-            let name = entry?.file_name();
-            if name == ".empty"
-                || (!name.as_encoded_bytes().starts_with(b".")
-                    && Path::new(&name).extension() == Some(OsStr::new("parquet")))
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        self.dir(out).try_exists()
     }
 }
 
