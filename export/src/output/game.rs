@@ -66,7 +66,7 @@ pub struct Game {
     pub berserk: ByColor<bool>,
     pub fen: Option<String>,
     pub plies: u16,
-    pub draw_offers: Vec<u16>,
+    pub draw_offers: Option<ByColor<Vec<u16>>>,
     pub issues: Vec<Issue>,
     pub moves: Vec<u8>,
     pub eval_cp: Vec<Option<i32>>,
@@ -98,7 +98,7 @@ pub struct GameColumns {
     berserk: ByColor<BooleanBuilder>,
     fen: StringBuilder,
     plies: UInt16Builder,
-    draw_offers: ListBuilder<UInt16Builder>,
+    draw_offers: ByColor<ListBuilder<UInt16Builder>>,
     issues: ListBuilder<StringBuilder>,
     moves: BinaryBuilder,
     eval_cp: ListBuilder<Int32Builder>,
@@ -127,7 +127,7 @@ impl GameColumns {
             berserk: ByColor::new_with(|_| BooleanBuilder::new()),
             fen: StringBuilder::new(),
             plies: UInt16Builder::new(),
-            draw_offers: ListBuilder::new(UInt16Builder::new()),
+            draw_offers: ByColor::new_with(|_| ListBuilder::new(UInt16Builder::new())),
             issues: ListBuilder::new(StringBuilder::new()),
             moves: BinaryBuilder::new(),
             eval_cp: ListBuilder::new(Int32Builder::new()),
@@ -167,7 +167,17 @@ impl GameColumns {
         }
         self.fen.append_option(game.fen.as_deref());
         self.plies.append_value(game.plies);
-        todo!("draw_offers");
+        for (color, draw_offers_column) in self.draw_offers.as_mut().zip_color() {
+            match &game.draw_offers {
+                Some(draw_offers) => {
+                    draw_offers_column
+                        .values()
+                        .append_slice(draw_offers.get(color));
+                    draw_offers_column.append(true);
+                }
+                None => draw_offers_column.append_null(),
+            }
+        }
         todo!("issues");
         self.moves.append_value(&game.moves);
         todo!("eval_cp");
@@ -209,7 +219,12 @@ impl GameColumns {
             Field::new("fen", DataType::Utf8, true),
             Field::new("plies", DataType::UInt16, false),
             Field::new(
-                "draw_offers",
+                "white_draw_offers",
+                DataType::List(Arc::new(Field::new_list_field(DataType::UInt16, false))),
+                true,
+            ),
+            Field::new(
+                "black_draw_offers",
                 DataType::List(Arc::new(Field::new_list_field(DataType::UInt16, false))),
                 true,
             ),
@@ -308,7 +323,8 @@ impl GameColumns {
             // plies: 0.88 B/game
             .set_column_encoding(ColumnPath::from("plies"), Encoding::BYTE_STREAM_SPLIT)
             // draw_offers: 0.05 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("draw_offers.list.item"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("white_draw_offers.list.item"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("black_draw_offers.list.item"), true)
             // issues: 0.002 B/game
             .set_column_dictionary_enabled(ColumnPath::from("issues.list.item"), true)
             // moves: 50.55 B/game
@@ -369,7 +385,8 @@ impl GameColumns {
                 Arc::new(self.berserk.black.finish()),
                 Arc::new(self.fen.finish()),
                 Arc::new(self.plies.finish()),
-                Arc::new(self.draw_offers.finish()),
+                Arc::new(self.draw_offers.white.finish()),
+                Arc::new(self.draw_offers.black.finish()),
                 Arc::new(self.issues.finish()),
                 Arc::new(self.moves.finish()),
                 Arc::new(self.eval_cp.finish()),

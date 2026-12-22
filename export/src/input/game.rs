@@ -3,7 +3,7 @@ use mongodb::bson::{self, DateTime, Document, doc};
 use serde::Deserialize;
 use shakmaty::fen::Fen;
 
-use crate::input::{Clock, GameId, UserId};
+use crate::input::{Clock, DrawOffers, GameId, UserId};
 
 #[derive(Debug, Deserialize)]
 #[serde(try_from = "i32")]
@@ -114,7 +114,7 @@ impl TryFrom<i32> for LilaVariant {
     }
 }
 
-#[derive(Debug, Default, Deserialize, Copy, Clone)]
+#[derive(Debug, Default, Deserialize, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Ply(pub u16);
 
 #[derive(Debug, Deserialize)]
@@ -163,7 +163,7 @@ pub struct RawGame {
     pub swiss_id: Option<String>,
 
     #[serde(rename = "do")]
-    pub draw_offers: Option<Vec<i32>>,
+    pub draw_offers: Option<DrawOffers>,
 
     #[serde(default, rename = "an")]
     pub analysed: bool,
