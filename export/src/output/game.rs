@@ -106,7 +106,7 @@ pub struct Game {
     pub berserk: ByColor<bool>,
     pub fen: Option<String>,
     pub plies: u16,
-    pub draw_offers: Option<ByColor<Vec<Ply>>>,
+    pub draw_offers: Option<Vec<Ply>>,
     pub issues: Vec<Issue>,
     pub moves: Vec<u8>,
     pub eval_cp: Option<Vec<Option<i32>>>,
@@ -139,7 +139,7 @@ pub struct GameColumns {
     berserk: ByColor<BooleanBuilder>,
     fen: StringBuilder,
     plies: UInt16Builder,
-    draw_offers: ByColor<ListBuilder<UInt16Builder>>,
+    draw_offers: ListBuilder<UInt16Builder>,
     issues: ListBuilder<StringBuilder>,
     moves: BinaryBuilder,
     eval_cp: ListBuilder<Int32Builder>,
@@ -168,10 +168,8 @@ impl GameColumns {
             berserk: ByColor::new_with(|_| BooleanBuilder::new()),
             fen: StringBuilder::new(),
             plies: UInt16Builder::new(),
-            draw_offers: ByColor::new_with(|_| {
-                ListBuilder::new(UInt16Builder::new())
-                    .with_field(Field::new_list_field(DataType::UInt16, false))
-            }),
+            draw_offers: ListBuilder::new(UInt16Builder::new())
+                .with_field(Field::new_list_field(DataType::UInt16, false)),
             issues: ListBuilder::new(StringBuilder::new())
                 .with_field(Field::new_list_field(DataType::Utf8, false)),
             moves: BinaryBuilder::new(),
@@ -214,7 +212,11 @@ impl GameColumns {
         }
         self.fen.append_option(game.fen.as_deref());
         self.plies.append_value(game.plies);
-        self.push_draw_offers(game.draw_offers.as_ref());
+        self.draw_offers.append_option(
+            game.draw_offers
+                .as_deref()
+                .map(|plies| plies.iter().map(|ply| Some(ply.0))),
+        );
         for issue in &game.issues {
             self.issues.values().append_value(issue.as_str());
         }
@@ -229,20 +231,6 @@ impl GameColumns {
                 .as_deref()
                 .map(|clocks| clocks.iter().copied().map(Some)),
         );
-    }
-
-    fn push_draw_offers(&mut self, draw_offers: Option<&ByColor<Vec<Ply>>>) {
-        for (color, column) in self.draw_offers.as_mut().zip_color() {
-            match draw_offers {
-                Some(draw_offers) => {
-                    for ply in draw_offers.get(color) {
-                        column.values().append_value(ply.0);
-                    }
-                    column.append(true);
-                }
-                None => column.append_null(),
-            }
-        }
     }
 
     pub fn schema() -> SchemaRef {
@@ -279,12 +267,7 @@ impl GameColumns {
             Field::new("fen", DataType::Utf8, true),
             Field::new("plies", DataType::UInt16, false),
             Field::new(
-                "white_draw_offers",
-                DataType::List(Arc::new(Field::new_list_field(DataType::UInt16, false))),
-                true,
-            ),
-            Field::new(
-                "black_draw_offers",
+                "draw_offers",
                 DataType::List(Arc::new(Field::new_list_field(DataType::UInt16, false))),
                 true,
             ),
@@ -383,8 +366,7 @@ impl GameColumns {
             // plies: 0.88 B/game
             .set_column_encoding(ColumnPath::from("plies"), Encoding::BYTE_STREAM_SPLIT)
             // draw_offers: 0.05 B/game
-            .set_column_dictionary_enabled(ColumnPath::from("white_draw_offers.list.item"), true)
-            .set_column_dictionary_enabled(ColumnPath::from("black_draw_offers.list.item"), true)
+            .set_column_dictionary_enabled(ColumnPath::from("draw_offers.list.item"), true)
             // issues: 0.002 B/game
             .set_column_dictionary_enabled(ColumnPath::from("issues.list.item"), true)
             // moves: 50.55 B/game
@@ -445,8 +427,7 @@ impl GameColumns {
                 Arc::new(self.berserk.black.finish()),
                 Arc::new(self.fen.finish()),
                 Arc::new(self.plies.finish()),
-                Arc::new(self.draw_offers.white.finish()),
-                Arc::new(self.draw_offers.black.finish()),
+                Arc::new(self.draw_offers.finish()),
                 Arc::new(self.issues.finish()),
                 Arc::new(self.moves.finish()),
                 Arc::new(self.eval_cp.finish()),

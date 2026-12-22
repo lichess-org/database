@@ -263,7 +263,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         clock: raw.clock,
         fen,
         plies,
-        draw_offers: raw.draw_offers_by_color(),
+        draw_offers: raw.normalized_draw_offers(),
         issues,
         moves: todo!("moves"),
         eval_cp: raw.analysed.then(|| todo!("eval_cp")),

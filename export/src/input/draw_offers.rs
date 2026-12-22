@@ -12,17 +12,21 @@ pub const DRAW_OFFERS_RECORDED_SINCE: DateTime = DateTime::from_millis(1_615_619
 pub struct DrawOffers(Vec<i32>);
 
 impl DrawOffers {
-    pub fn by_color(&self, color: Color, start_ply: Ply) -> Vec<Ply> {
+    pub fn normalized_plies(&self, start_ply: Ply) -> Vec<Ply> {
         let mut plies: Vec<Ply> = self
             .0
             .iter()
-            .filter_map(|&offer| match color {
-                Color::White if offer > 0 => Some(offer),
-                Color::Black if offer <= 0 => offer.checked_neg(),
-                _ => None,
+            .filter_map(|&offer| {
+                let color = Color::from_white(offer > 0);
+                let ply = u16::try_from(offer.checked_abs()?).ok()?;
+                let turn = Color::from_white(ply.is_multiple_of(2));
+                let normalized = if turn == color {
+                    ply.checked_add(1)?
+                } else {
+                    ply
+                };
+                normalized.checked_sub(start_ply.0).map(Ply)
             })
-            .filter_map(|ply| u16::try_from(ply).ok()?.checked_sub(start_ply.0))
-            .map(Ply)
             .collect();
         plies.sort_unstable();
         plies.dedup();
@@ -39,12 +43,12 @@ mod tests {
     }
 
     #[test]
-    fn test_by_color() {
-        let offers = DrawOffers(vec![12, -9, 4, -30, 12]);
-        assert_eq!(offers.by_color(Color::White, Ply(0)), plies(&[4, 12]));
-        assert_eq!(offers.by_color(Color::Black, Ply(0)), plies(&[9, 30]));
-        assert_eq!(offers.by_color(Color::White, Ply(1)), plies(&[3, 11]));
-        assert_eq!(offers.by_color(Color::Black, Ply(1)), plies(&[8, 29]));
-        assert_eq!(offers.by_color(Color::White, Ply(5)), plies(&[7]));
+    fn test_normalized_plies() {
+        let offers = DrawOffers(vec![12, -9, 4, -30, 12, 7]);
+        assert_eq!(offers.normalized_plies(Ply(0)), plies(&[5, 7, 10, 13, 30]));
+        assert_eq!(offers.normalized_plies(Ply(1)), plies(&[4, 6, 9, 12, 29]));
+        assert_eq!(offers.normalized_plies(Ply(8)), plies(&[2, 5, 22]));
+        assert_eq!(DrawOffers(vec![4, 5]).normalized_plies(Ply(0)), plies(&[5]));
+        assert_eq!(DrawOffers(vec![0]).normalized_plies(Ply(0)), plies(&[0]));
     }
 }

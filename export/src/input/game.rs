@@ -234,9 +234,9 @@ impl RawGame {
         Ok(Some(Fen::from_position(&pos, EnPassantMode::Legal)))
     }
 
-    pub fn draw_offers_by_color(&self) -> Option<ByColor<Vec<Ply>>> {
+    pub fn normalized_draw_offers(&self) -> Option<Vec<Ply>> {
         (self.start >= DRAW_OFFERS_RECORDED_SINCE)
-            .then(|| ByColor::new_with(|color| self.draw_offers.by_color(color, self.start_ply)))
+            .then(|| self.draw_offers.normalized_plies(self.start_ply))
     }
 
     pub fn projection() -> Document {
