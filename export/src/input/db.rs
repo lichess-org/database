@@ -28,7 +28,7 @@ impl Db {
             .db
             .collection::<RawUser>("user4")
             .find(Document::new())
-            .projection(doc! { "username": 1, "title": 1 })
+            .projection(RawUser::projection())
             .run()?
         {
             if let Some((id, info)) = row?.into_id_and_info() {
@@ -48,7 +48,7 @@ impl Db {
             .db
             .collection::<RawGame>("game5")
             .find(doc! { "ca": { "$gte": from, "$lt": until }, "ra": true })
-            .projection(game_projection())
+            .projection(RawGame::projection())
             .sort(doc! { "ca": 1 })
             .batch_size(u32::try_from(batch_size)?)
             .run()?;
@@ -61,37 +61,11 @@ impl Db {
         self.db
             .collection::<RawGame>("game5")
             .find(doc! { "_id": { "$in": ids } })
-            .projection(game_projection())
+            .projection(RawGame::projection())
             .batch_size(batch_size)
             .run()?
             .map(|game| game.map_err(Into::into))
             .collect()
-    }
-}
-
-fn game_projection() -> Document {
-    doc! {
-        "ca": 1,
-        "ua": 1,
-        "s": 1,
-        "w": 1,
-        "v": 1,
-        "t": 1,
-        "st": 1,
-        "if": 1,
-        "hp": 1,
-        "pg": 1,
-        "c": 1,
-        "cw": 1,
-        "cb": 1,
-        "cd": 1,
-        "us": 1,
-        "p0": 1,
-        "p1": 1,
-        "tid": 1,
-        "iid": 1,
-        "do": 1,
-        "an": 1,
     }
 }
 

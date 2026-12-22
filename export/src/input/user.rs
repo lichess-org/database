@@ -19,6 +19,13 @@ impl RawUser {
         };
         (info.name.is_some() || info.title.is_some() || info.bot).then_some((self.id, info))
     }
+
+    pub fn projection() -> Document {
+        doc! {
+            "username": 1,
+            "title": 1,
+        }
+    }
 }
 
 pub struct UserInfo {

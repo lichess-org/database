@@ -167,6 +167,34 @@ pub struct RawGame {
     pub analysed: bool,
 }
 
+impl RawGame {
+    pub fn projection() -> Document {
+        doc! {
+            "ca": 1,
+            "ua": 1,
+            "s": 1,
+            "w": 1,
+            "v": 1,
+            "t": 1,
+            "st": 1,
+            "if": 1,
+            "hp": 1,
+            "pg": 1,
+            "c": 1,
+            "cw": 1,
+            "cb": 1,
+            "cd": 1,
+            "us": 1,
+            "p0": 1,
+            "p1": 1,
+            "tid": 1,
+            "iid": 1,
+            "do": 1,
+            "an": 1,
+        }
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 pub struct RawPlayer {
     #[serde(rename = "e")]
