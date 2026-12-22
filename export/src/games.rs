@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, hash_map::Entry},
     fs::{self, File},
-    io,
+    io, mem,
     path::{Path, PathBuf},
 };
 
@@ -10,14 +10,18 @@ use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 
 use crate::{
-    input::RawGame,
+    input::{LilaVariant, RawGame},
     month::Month,
-    output::{Game, GameColumns},
+    output::{Game, GameColumns, Speed},
     partition::PartitionKey,
     players::Players,
 };
 
 const MIN_ROUTE_THRESHOLD: usize = 100_000;
+
+const ROW_GROUP_SIZE: usize = 1 << 20;
+
+const MAX_FILE_SIZE: usize = 1 << 30;
 
 pub struct Games {
     out: PathBuf,
@@ -25,16 +29,20 @@ pub struct Games {
     max_start: DateTime,
     route_threshold: usize,
     partitions: HashMap<PartitionKey, Partition>,
+    next_close: Month,
+    until: Month,
 }
 
 impl Games {
-    pub fn new(out: PathBuf) -> Games {
+    pub fn new(out: PathBuf, from: Month, until: Month) -> Games {
         Games {
             out,
             unordered: Vec::new(),
             max_start: DateTime::MIN,
             route_threshold: MIN_ROUTE_THRESHOLD,
             partitions: HashMap::new(),
+            next_close: from,
+            until,
         }
     }
 
@@ -51,7 +59,11 @@ impl Games {
     }
 
     pub fn finish(&mut self, scan_until: DateTime, players: &mut Players) -> anyhow::Result<()> {
-        self.route(scan_until, players)
+        self.route(scan_until, players)?;
+        for partition in self.partitions.values_mut() {
+            partition.close()?;
+        }
+        Ok(())
     }
 
     fn route(&mut self, watermark: DateTime, players: &mut Players) -> anyhow::Result<()> {
@@ -61,7 +73,7 @@ impl Games {
             self.unordered
                 .partition_point(|game| game.last_move < watermark),
         );
-        let ready = std::mem::replace(&mut self.unordered, rest);
+        let ready = mem::replace(&mut self.unordered, rest);
 
         for raw in ready {
             let Some(game) = convert(raw, players) else {
@@ -72,7 +84,32 @@ impl Games {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
             };
-            partition.push(&game);
+            partition.push(&game)?;
+        }
+
+        while self.next_close <= self.until
+            && self.next_close.next().context("month overflow")?.start() <= watermark
+        {
+            self.close_month(self.next_close)?;
+            self.next_close = self.next_close.next().context("month overflow")?;
+        }
+        Ok(())
+    }
+
+    fn close_month(&mut self, month: Month) -> anyhow::Result<()> {
+        for variant in LilaVariant::ALL {
+            for speed in Speed::ALL {
+                let key = PartitionKey {
+                    month,
+                    variant,
+                    speed,
+                };
+                let partition = match self.partitions.entry(key) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
+                };
+                partition.close()?;
+            }
         }
         Ok(())
     }
@@ -92,7 +129,10 @@ fn partition_key(game: &Game) -> anyhow::Result<PartitionKey> {
 
 enum Partition {
     Existing,
-    Open { buffer: GameColumns, target: Target },
+    Open {
+        buffer: Box<GameColumns>,
+        target: Box<Target>,
+    },
 }
 
 impl Partition {
@@ -101,16 +141,36 @@ impl Partition {
             return Ok(Partition::Existing);
         }
         Ok(Partition::Open {
-            buffer: GameColumns::new(),
-            target: Target::create(out, key)?,
+            buffer: Box::new(GameColumns::new()),
+            target: Box::new(Target::create(out, key)?),
         })
     }
 
-    fn push(&mut self, game: &Game) {
+    fn push(&mut self, game: &Game) -> anyhow::Result<()> {
         match self {
             Partition::Existing => {}
-            Partition::Open { buffer, .. } => buffer.push(game),
+            Partition::Open { buffer, target } => {
+                buffer.push(game);
+                if buffer.len() >= ROW_GROUP_SIZE {
+                    target.write_row_group(buffer)?;
+                }
+            }
         }
+        Ok(())
+    }
+
+    fn close(&mut self) -> anyhow::Result<()> {
+        if let Partition::Open {
+            mut buffer,
+            mut target,
+        } = mem::replace(self, Partition::Existing)
+        {
+            if !buffer.is_empty() {
+                target.write_row_group(&mut buffer)?;
+            }
+            target.commit()?;
+        }
+        Ok(())
     }
 }
 
@@ -136,5 +196,46 @@ impl Target {
             next_part: 0,
             writer: None,
         })
+    }
+
+    fn write_row_group(&mut self, buffer: &mut GameColumns) -> anyhow::Result<()> {
+        let writer = match &mut self.writer {
+            Some(writer) => writer,
+            None => {
+                let file = File::create_new(
+                    self.staging
+                        .join(format!("part-{:04}.parquet", self.next_part)),
+                )?;
+                self.next_part += 1;
+                self.writer.insert(ArrowWriter::try_new(
+                    file,
+                    GameColumns::schema(),
+                    Some(GameColumns::writer_properties()),
+                )?)
+            }
+        };
+        writer.write(&buffer.take_record_batch())?;
+        writer.flush()?;
+        if writer.bytes_written() >= MAX_FILE_SIZE {
+            self.finish_file()?;
+        }
+        Ok(())
+    }
+
+    fn finish_file(&mut self) -> anyhow::Result<()> {
+        if let Some(writer) = self.writer.take() {
+            writer.into_inner()?.sync_all()?;
+        }
+        Ok(())
+    }
+
+    fn commit(mut self) -> anyhow::Result<()> {
+        self.finish_file()?;
+        File::open(&self.staging)?.sync_all()?;
+        let parent = self.dir.parent().context("partition without parent")?;
+        fs::create_dir_all(parent)?;
+        fs::rename(&self.staging, &self.dir)?;
+        File::open(parent)?.sync_all()?;
+        Ok(())
     }
 }

@@ -111,7 +111,7 @@ fn main() -> anyhow::Result<()> {
     println!("scanning games created from {scan_from} until {scan_until}");
 
     // Scan games
-    let mut games = Games::new(args.out.clone());
+    let mut games = Games::new(args.out.clone(), first_missing.month, until);
     let mut scanned = 0;
     for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = batch?;

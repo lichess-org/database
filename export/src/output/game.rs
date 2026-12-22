@@ -2,8 +2,8 @@ use std::{sync::Arc, time::Instant};
 
 use arrow::{
     array::{
-        BinaryBuilder, BooleanBuilder, Int16Builder, Int32Builder, ListBuilder, RecordBatch,
-        StringBuilder, TimestampMillisecondBuilder, UInt16Builder, UInt32Builder,
+        ArrayBuilder as _, BinaryBuilder, BooleanBuilder, Int16Builder, Int32Builder, ListBuilder,
+        RecordBatch, StringBuilder, TimestampMillisecondBuilder, UInt16Builder, UInt32Builder,
     },
     datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit},
 };
@@ -357,6 +357,14 @@ impl GameColumns {
                 Encoding::BYTE_STREAM_SPLIT,
             )
             .build()
+    }
+
+    pub fn len(&self) -> usize {
+        self.id.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     pub fn take_record_batch(&mut self) -> RecordBatch {
