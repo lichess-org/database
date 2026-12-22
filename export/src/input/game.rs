@@ -4,11 +4,12 @@ use serde::Deserialize;
 use shakmaty::{
     ByColor, CastlingMode, Color, EnPassantMode, PositionError,
     fen::Fen,
+    san::San,
     variant::{Variant, VariantPosition},
 };
 
 use crate::input::{
-    Centis, Clock, ClockHistory, DrawOffers, GameId, UserId,
+    BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, UserId,
     draw_offers::DRAW_OFFERS_RECORDED_SINCE,
 };
 
@@ -147,8 +148,8 @@ pub struct RawGame {
 
     #[serde(rename = "hp")]
     pub huffman_moves: Option<bson::Binary>,
-    #[serde(rename = "pg")]
-    pub binary_pgn_moves: Option<bson::Binary>,
+    #[serde(default, rename = "pg")]
+    pub binary_pgn_moves: BinaryPgnMoves,
 
     #[serde(rename = "c")]
     pub clock: Option<Clock>,
@@ -209,10 +210,11 @@ impl RawGame {
         }))
     }
 
-    pub fn normalized_fen(&self) -> anyhow::Result<Option<Fen>> {
+    pub fn initial_position(&self) -> anyhow::Result<VariantPosition> {
         let variant = match self.variant {
-            LilaVariant::Standard => return Ok(None),
-            LilaVariant::Chess960 | LilaVariant::FromPosition => Variant::Chess,
+            LilaVariant::Standard | LilaVariant::Chess960 | LilaVariant::FromPosition => {
+                Variant::Chess
+            }
             LilaVariant::KingOfTheHill => Variant::KingOfTheHill,
             LilaVariant::ThreeCheck => Variant::ThreeCheck,
             LilaVariant::Antichess => Variant::Antichess,
@@ -221,7 +223,7 @@ impl RawGame {
             LilaVariant::RacingKings => Variant::RacingKings,
             LilaVariant::Crazyhouse => Variant::Crazyhouse,
         };
-        let pos = match &self.initial_fen {
+        Ok(match &self.initial_fen {
             None => VariantPosition::new(variant),
             Some(fen) => VariantPosition::from_setup(
                 variant,
@@ -230,8 +232,25 @@ impl RawGame {
             )
             .or_else(PositionError::ignore_invalid_castling_rights)
             .map_err(|err| anyhow!("invalid initial fen {fen}: {err}"))?,
-        };
-        Ok(Some(Fen::from_position(&pos, EnPassantMode::Legal)))
+        })
+    }
+
+    pub fn normalized_fen(&self) -> anyhow::Result<Option<Fen>> {
+        if self.variant == LilaVariant::Standard {
+            return Ok(None);
+        }
+        Ok(Some(Fen::from_position(
+            &self.initial_position()?,
+            EnPassantMode::Legal,
+        )))
+    }
+
+    pub fn sans(&self) -> anyhow::Result<Vec<San>> {
+        let plies = Ply(self.ply.0.saturating_sub(self.start_ply.0));
+        if self.huffman_moves.is_some() {
+            todo!("huffman moves");
+        }
+        self.binary_pgn_moves.decode(plies)
     }
 
     pub fn normalized_draw_offers(&self) -> Option<Vec<Ply>> {

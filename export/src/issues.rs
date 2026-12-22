@@ -6,9 +6,8 @@ use crate::{
     output::Issue,
 };
 
-pub fn detect(raw: &RawGame, user_ids: ByColor<&UserId>) -> Vec<Issue> {
-    let mut issues = Vec::new();
-    issues.extend(replay_issues(raw));
+pub fn detect(raw: &RawGame, user_ids: ByColor<&UserId>, replay_issues: Vec<Issue>) -> Vec<Issue> {
+    let mut issues = replay_issues;
     if user_ids.white == user_ids.black {
         issues.push(Issue::SelfPlay);
     }
@@ -24,11 +23,8 @@ pub fn detect(raw: &RawGame, user_ids: ByColor<&UserId>) -> Vec<Issue> {
     if raw.analysed {
         issues.extend(eval_issues(raw));
     }
+    issues.sort_unstable();
     issues
-}
-
-fn replay_issues(_raw: &RawGame) -> Vec<Issue> {
-    todo!("illegal_move, moves_after_end, result_wrong")
 }
 
 fn eval_issues(_raw: &RawGame) -> Vec<Issue> {

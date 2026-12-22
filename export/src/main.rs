@@ -10,6 +10,7 @@ mod issues;
 mod month;
 mod output;
 mod players;
+mod replay;
 
 use crate::{
     games::{Games, first_missing, load_state},

@@ -60,7 +60,7 @@ impl Termination {
     }
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Issue {
     IllegalMove,
     SelfPlay,

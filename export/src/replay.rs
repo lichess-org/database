@@ -1,0 +1,148 @@
+use shakmaty::{
+    KnownOutcome, Move, Outcome, Position, Rank, Role, san::San, variant::VariantPosition,
+};
+
+use crate::output::{Issue, PackedMovesEncoder};
+
+pub struct Replayed {
+    pub moves: Vec<u8>,
+    pub issues: Vec<Issue>,
+}
+
+pub fn replay(mut pos: VariantPosition, sans: &[San], result: KnownOutcome) -> Replayed {
+    let mut encoder = PackedMovesEncoder::with_capacity(sans.len());
+    let mut issues = Vec::new();
+    let mut complete = true;
+    for &san in sans {
+        if let Outcome::Known(_) = pos.outcome() {
+            push_once(&mut issues, Issue::MovesAfterEnd);
+            if pos.is_variant_end() || pos.legal_moves().is_empty() {
+                complete = false;
+                break;
+            }
+        }
+        let Some(m) = resolve(&pos, san) else {
+            issues.push(Issue::IllegalMove);
+            complete = false;
+            break;
+        };
+        encoder.encode_next(&pos, m);
+        pos.play_unchecked(m);
+    }
+    if complete && issues.is_empty() {
+        match pos.outcome() {
+            Outcome::Known(outcome) if pos.is_variant_end() || pos.legal_moves().is_empty() => {
+                if outcome != result {
+                    issues.push(Issue::ResultWrong);
+                }
+            }
+            Outcome::Known(KnownOutcome::Draw) if result != KnownOutcome::Draw => {
+                issues.push(Issue::ResultWrong);
+            }
+            _ => (),
+        }
+    }
+    Replayed {
+        moves: encoder.finish(),
+        issues,
+    }
+}
+
+fn push_once(issues: &mut Vec<Issue>, issue: Issue) {
+    if !issues.contains(&issue) {
+        issues.push(issue);
+    }
+}
+
+fn resolve(pos: &VariantPosition, san: San) -> Option<Move> {
+    match san {
+        San::Normal {
+            role,
+            file,
+            rank,
+            to,
+            promotion,
+            ..
+        } => {
+            let promotion = promotion.or_else(|| {
+                (role == Role::Pawn && to.rank() == pos.turn().relative_rank(Rank::Eighth))
+                    .then_some(Role::Queen)
+            });
+            pos.san_candidates(role, to)
+                .into_iter()
+                .filter(|m| {
+                    m.from().is_some_and(|from| {
+                        file.is_none_or(|f| f == from.file())
+                            && rank.is_none_or(|r| r == from.rank())
+                    }) && m.promotion() == promotion
+                })
+                .min_by_key(|m| m.from())
+        }
+        San::Castle(side) => pos.castling_moves(side).first().copied(),
+        San::Put { role, to } => pos
+            .san_candidates(role, to)
+            .into_iter()
+            .find(|m| matches!(m, Move::Put { .. })),
+        San::Null => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shakmaty::{Color, variant::Variant};
+
+    use super::*;
+
+    fn sans(sans: &[&str]) -> Vec<San> {
+        sans.iter().map(|san| san.parse().unwrap()).collect()
+    }
+
+    fn issues(variant: Variant, moves: &[&str], result: KnownOutcome) -> Vec<Issue> {
+        replay(VariantPosition::new(variant), &sans(moves), result).issues
+    }
+
+    const WHITE: KnownOutcome = KnownOutcome::Decisive {
+        winner: Color::White,
+    };
+    const BLACK: KnownOutcome = KnownOutcome::Decisive {
+        winner: Color::Black,
+    };
+
+    #[test]
+    fn test_issues() {
+        let mate = ["f3", "e5", "g4", "Qh4#"];
+        assert_eq!(issues(Variant::Chess, &mate, BLACK), []);
+        assert_eq!(issues(Variant::Chess, &mate, WHITE), [Issue::ResultWrong]);
+        assert_eq!(
+            issues(Variant::Chess, &["f3", "e5", "g4", "Qh4#", "a3"], BLACK),
+            [Issue::MovesAfterEnd]
+        );
+        assert_eq!(
+            issues(Variant::Chess, &["e4", "e5", "Ke3"], WHITE),
+            [Issue::IllegalMove]
+        );
+        assert_eq!(
+            issues(Variant::Chess, &["e4", "e5", "Nf3", "O-O"], WHITE),
+            [Issue::IllegalMove]
+        );
+        assert_eq!(issues(Variant::Chess, &["e4", "e5"], WHITE), []);
+    }
+
+    #[test]
+    fn test_lenient_like_scalachess() {
+        let pos = VariantPosition::new(Variant::Chess);
+        assert_eq!(
+            replay(pos.clone(), &sans(&["e4", "d5", "d5"]), WHITE).issues,
+            []
+        );
+        assert_eq!(
+            replay(
+                pos,
+                &sans(&["e4", "e5", "Nc3", "Nc6", "Ne2", "Nf6", "g3", "Ng4", "Ng1"]),
+                WHITE
+            )
+            .issues,
+            []
+        );
+    }
+}

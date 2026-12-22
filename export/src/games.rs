@@ -18,6 +18,7 @@ use crate::{
     month::Month,
     output::{Game, GameColumns, Termination},
     players::{Players, PlayersFingerprint},
+    replay,
 };
 
 const MIN_ROUTE_THRESHOLD: usize = 100_000;
@@ -238,7 +239,9 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         return Ok(None);
     };
     let fen = raw.normalized_fen()?.map(|fen| fen.to_string());
-    let issues = issues::detect(&raw, user_ids);
+    let result = KnownOutcome::from_winner(raw.winner());
+    let replayed = replay::replay(raw.initial_position()?, &raw.sans()?, result);
+    let issues = issues::detect(&raw, user_ids, replayed.issues);
     let plies = raw
         .ply
         .0
@@ -256,7 +259,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         rating: ByColor::new_with(|color| raw.player(color).rating()),
         rating_diff: ByColor::new_with(|color| raw.player(color).rating_diff()),
         berserk: ByColor::new_with(|color| raw.player(color).berserked()),
-        result: KnownOutcome::from_winner(raw.winner()),
+        result,
         termination,
         start: truncate_to_seconds(raw.start),
         last_move: truncate_to_seconds(raw.last_move),
@@ -265,7 +268,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         plies,
         draw_offers: raw.normalized_draw_offers(),
         issues,
-        moves: todo!("moves"),
+        moves: replayed.moves,
         eval_cp: raw.analysed.then(|| todo!("eval_cp")),
         eval_mate: raw.analysed.then(|| todo!("eval_mate")),
         clocks,
