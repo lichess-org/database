@@ -1,12 +1,9 @@
-use std::{collections::HashMap, fs::File, io, path::PathBuf};
+use std::{fs::File, io, path::PathBuf};
 
 use anyhow::{Context as _, ensure};
 use arrow::{array::AsArray as _, datatypes::UInt32Type};
 use clap::Parser;
-use mongodb::{
-    bson::{DateTime, Document, doc},
-    sync::Client,
-};
+use mongodb::bson::DateTime;
 
 // TODO: mod games;
 mod input;
@@ -18,7 +15,7 @@ mod players;
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 use crate::{
-    input::{RawGame, RawUser, UserId},
+    input::{Db, RawGame, UserId},
     month::Month,
     output::{PlayerColumns, PlayerId},
     partition::PartitionKey,
@@ -76,10 +73,6 @@ impl Args {
 
         Ok(players)
     }
-
-    fn db_client(&self) -> anyhow::Result<Client> {
-        Client::with_uri_str(&self.db).context("invalid --db")
-    }
 }
 
 fn main() -> anyhow::Result<()> {
@@ -106,22 +99,10 @@ fn main() -> anyhow::Result<()> {
     let players = args.load_players().context("failed to load --players")?;
 
     // Database connection
-    let db = args.db_client()?;
+    let db = Db::connect(&args.db)?;
 
     // Load users
-    let mut users = HashMap::new();
-    for row in db
-        .default_database()
-        .unwrap_or_else(|| db.database("lichess"))
-        .collection::<RawUser>("user4")
-        .find(Document::new())
-        .projection(doc! {"username": 1, "title": 1})
-        .run()?
-    {
-        if let Some((id, info)) = row?.into_id_and_info() {
-            users.insert(id, info);
-        }
-    }
+    let users = db.users()?;
 
     let scan_from =
         DateTime::from_millis(first_missing.month.start().timestamp_millis() - GRACE_MILLIS);
@@ -129,26 +110,12 @@ fn main() -> anyhow::Result<()> {
     println!("scanning games created from {scan_from} until {scan_until}");
 
     // Scan games
-    let mut batch = Vec::with_capacity(BATCH_SIZE);
     let mut scanned = 0;
-    for game in db
-        .default_database()
-        .unwrap_or_else(|| db.database("lichess"))
-        .collection::<RawGame>("game5")
-        .find(doc! { "ca": { "$gte": scan_from, "$lt": scan_until } })
-        .sort(doc! { "ca": 1 })
-        .batch_size(BATCH_SIZE as u32)
-        .run()?
-    {
-        batch.push(game?);
-        if batch.len() >= BATCH_SIZE {
-            process_batch(&batch);
-            scanned += batch.len();
-            batch.clear();
-        }
+    for batch in db.games(scan_from, scan_until, BATCH_SIZE)? {
+        let batch = batch?;
+        process_batch(&batch);
+        scanned += batch.len();
     }
-    process_batch(&batch);
-    scanned += batch.len();
     println!("scanned {scanned} games");
 
     // Commit players
