@@ -11,7 +11,7 @@ mod output;
 mod players;
 
 use crate::{
-    games::{Games, PartitionKey},
+    games::{Games, first_missing, load_unfinished},
     input::Db,
     month::Month,
     players::Players,
@@ -43,13 +43,14 @@ fn main() -> anyhow::Result<()> {
     let until = args.until.map_or(latest, |until| until.min(latest));
 
     // Find the first missing month in the output directory
-    let Some(first_missing) =
-        PartitionKey::first_missing(&args.out, until).context("failed to scan --out")?
+    let Some(first_missing) = first_missing(&args.out, until).context("failed to scan --out")?
     else {
         println!("up to date until {until}");
         return Ok(());
     };
     println!("exporting from {first_missing} until {until}");
+    let unfinished =
+        load_unfinished(&args.out, first_missing).context("failed to load unfinished games")?;
 
     // Database connection
     let db = Db::connect(&args.db)?;
@@ -58,13 +59,18 @@ fn main() -> anyhow::Result<()> {
     let users = db.users()?;
     let mut players = Players::load(&args.out, users).context("failed to load players")?;
 
-    let scan_from =
-        DateTime::from_millis(first_missing.month.start().timestamp_millis() - GRACE_MILLIS);
+    let scan_from = first_missing.start();
     let scan_until = until.next().context("month overflow")?.start();
-    println!("scanning games created from {scan_from} until {scan_until}");
+    println!(
+        "fetching {} unfinished games, scanning games created from {scan_from} until {scan_until}",
+        unfinished.len()
+    );
 
     // Scan games
-    let mut games = Games::new(args.out.clone(), first_missing.month, until);
+    let mut games = Games::new(args.out.clone(), first_missing, until);
+    for ids in unfinished.chunks(BATCH_SIZE) {
+        games.push_batch(db.games_by_ids(ids)?, &mut players)?;
+    }
     let mut scanned = 0;
     for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = batch?;

@@ -2,7 +2,8 @@ use std::{
     collections::{HashMap, hash_map::Entry},
     fmt,
     fs::{self, File},
-    io, iter, mem,
+    io::{self, BufRead as _, BufReader, BufWriter, Write as _},
+    iter, mem,
     path::{Path, PathBuf},
 };
 
@@ -11,7 +12,7 @@ use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 
 use crate::{
-    input::{LilaVariant, RawGame},
+    input::{GameId, LilaStatus, LilaVariant, RawGame},
     month::Month,
     output::{Game, GameColumns, Speed},
     players::Players,
@@ -26,6 +27,7 @@ const MAX_FILE_SIZE: usize = 1 << 30;
 pub struct Games {
     out: PathBuf,
     unordered: Vec<RawGame>,
+    unfinished: Vec<GameId>,
     max_start: DateTime,
     route_threshold: usize,
     partitions: HashMap<PartitionKey, Partition>,
@@ -38,6 +40,7 @@ impl Games {
         Games {
             out,
             unordered: Vec::new(),
+            unfinished: Vec::new(),
             max_start: DateTime::MIN,
             route_threshold: MIN_ROUTE_THRESHOLD,
             partitions: HashMap::new(),
@@ -70,13 +73,31 @@ impl Games {
     fn route(&mut self, watermark: DateTime, players: &mut Players) -> anyhow::Result<()> {
         self.unordered
             .sort_unstable_by_key(|game| (game.last_move, game.id));
-        let rest = self.unordered.split_off(
-            self.unordered
-                .partition_point(|game| game.last_move < watermark),
-        );
-        let ready = mem::replace(&mut self.unordered, rest);
 
-        for raw in ready {
+        while self.next_close <= self.until {
+            let boundary = self.next_close.next().context("month overflow")?;
+            if boundary.start() > watermark {
+                break;
+            }
+            self.route_until(boundary.start(), players)?;
+            players.commit(&self.out)?;
+            self.close_month(self.next_close)?;
+            self.next_close = boundary;
+            self.commit_unfinished()?;
+        }
+
+        self.route_until(watermark, players)
+    }
+
+    fn route_until(&mut self, until: DateTime, players: &mut Players) -> anyhow::Result<()> {
+        let ready = self
+            .unordered
+            .partition_point(|game| game.last_move < until);
+        for raw in self.unordered.drain(..ready) {
+            if matches!(raw.status, LilaStatus::Created | LilaStatus::Started) {
+                self.unfinished.push(raw.id);
+                continue;
+            }
             let Some(game) = convert(raw, players) else {
                 continue;
             };
@@ -87,38 +108,88 @@ impl Games {
             };
             partition.push(&game)?;
         }
+        Ok(())
+    }
 
-        let mut players_committed = false;
-        while self.next_close <= self.until
-            && self.next_close.next().context("month overflow")?.start() <= watermark
-        {
-            if !players_committed {
-                players.commit(&self.out)?;
-                players_committed = true;
-            }
-            self.close_month(self.next_close)?;
-            self.next_close = self.next_close.next().context("month overflow")?;
+    fn commit_unfinished(&self) -> anyhow::Result<()> {
+        let boundary = self.next_close.start();
+        let staging = self.out.join(".staging");
+        fs::create_dir_all(&staging)?;
+        let staged = staging.join(unfinished_file_name(self.next_close));
+
+        let mut writer = BufWriter::new(File::create(&staged)?);
+        for id in self.unfinished.iter().chain(
+            self.unordered
+                .iter()
+                .filter(|game| game.start < boundary)
+                .map(|game| &game.id),
+        ) {
+            writeln!(writer, "{id}")?;
         }
+        writer.into_inner()?.sync_all()?;
+
+        let dir = self.out.join(".unfinished");
+        fs::create_dir_all(&dir)?;
+        fs::rename(&staged, dir.join(unfinished_file_name(self.next_close)))?;
+        File::open(&dir)?.sync_all()?;
         Ok(())
     }
 
     fn close_month(&mut self, month: Month) -> anyhow::Result<()> {
-        for variant in LilaVariant::ALL {
-            for speed in Speed::ALL {
-                let key = PartitionKey {
-                    month,
-                    variant,
-                    speed,
-                };
-                let partition = match self.partitions.entry(key) {
-                    Entry::Occupied(entry) => entry.into_mut(),
-                    Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
-                };
-                partition.close()?;
-            }
+        for key in PartitionKey::all_of(month) {
+            let partition = match self.partitions.entry(key) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
+            };
+            partition.close()?;
         }
         Ok(())
     }
+}
+
+fn unfinished_file_name(month: Month) -> String {
+    format!("{month}.txt")
+}
+
+fn first_month() -> Month {
+    Month::from_year_month(2013, 1).expect("valid month")
+}
+
+pub fn first_missing(out: &Path, until: Month) -> anyhow::Result<Option<Month>> {
+    let months = iter::successors(Some(first_month()), |month| month.next())
+        .take_while(|&month| month <= until);
+    for month in months {
+        for key in PartitionKey::all_of(month) {
+            if !key.exists(out)? {
+                return Ok(Some(month));
+            }
+        }
+        let next = month.next().context("month overflow")?;
+        if !out
+            .join(".unfinished")
+            .join(unfinished_file_name(next))
+            .try_exists()?
+        {
+            return Ok(Some(month));
+        }
+    }
+    Ok(None)
+}
+
+pub fn load_unfinished(out: &Path, month: Month) -> anyhow::Result<Vec<GameId>> {
+    let path = out.join(".unfinished").join(unfinished_file_name(month));
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound && month == first_month() => {
+            return Ok(Vec::new());
+        }
+        Err(err) => return Err(err).with_context(|| format!("failed to open {}", path.display())),
+    };
+    let mut ids = Vec::new();
+    for line in BufReader::new(file).lines() {
+        ids.push(line?.parse()?);
+    }
+    Ok(ids)
 }
 
 fn convert(_raw: RawGame, _players: &mut Players) -> Option<Game> {
@@ -141,27 +212,14 @@ impl PartitionKey {
         })
     }
 
-    fn all_until(until: Month) -> impl Iterator<Item = PartitionKey> {
-        iter::successors(Month::from_year_month(2013, 1), |month| month.next())
-            .take_while(move |&month| month <= until)
-            .flat_map(|month| {
-                LilaVariant::ALL.iter().flat_map(move |&variant| {
-                    Speed::ALL.iter().map(move |&speed| PartitionKey {
-                        month,
-                        variant,
-                        speed,
-                    })
-                })
+    fn all_of(month: Month) -> impl Iterator<Item = PartitionKey> {
+        LilaVariant::ALL.into_iter().flat_map(move |variant| {
+            Speed::ALL.into_iter().map(move |speed| PartitionKey {
+                month,
+                variant,
+                speed,
             })
-    }
-
-    pub fn first_missing(out: &Path, until: Month) -> io::Result<Option<PartitionKey>> {
-        for key in PartitionKey::all_until(until) {
-            if !key.exists(out)? {
-                return Ok(Some(key));
-            }
-        }
-        Ok(None)
+        })
     }
 
     fn dir(&self, out: &Path) -> PathBuf {
