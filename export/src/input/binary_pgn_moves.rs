@@ -7,11 +7,11 @@ use crate::input::Ply;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(from = "Binary")]
-pub struct BinaryPgnMoves(Box<[u8]>);
+pub struct BinaryPgnMoves(Vec<u8>);
 
 impl From<Binary> for BinaryPgnMoves {
     fn from(binary: Binary) -> BinaryPgnMoves {
-        BinaryPgnMoves(binary.bytes.into_boxed_slice())
+        BinaryPgnMoves(binary.bytes)
     }
 }
 

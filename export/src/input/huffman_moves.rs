@@ -9,11 +9,11 @@ use crate::input::Ply;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(from = "Binary")]
-pub struct HuffmanMoves(Box<[u8]>);
+pub struct HuffmanMoves(Vec<u8>);
 
 impl From<Binary> for HuffmanMoves {
     fn from(binary: Binary) -> HuffmanMoves {
-        HuffmanMoves(binary.bytes.into_boxed_slice())
+        HuffmanMoves(binary.bytes)
     }
 }
 

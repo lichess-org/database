@@ -13,11 +13,11 @@ impl Centis {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(from = "Binary")]
-pub struct ClockHistory(Box<[u8]>);
+pub struct ClockHistory(Vec<u8>);
 
 impl From<Binary> for ClockHistory {
     fn from(binary: Binary) -> ClockHistory {
-        ClockHistory(binary.bytes.into_boxed_slice())
+        ClockHistory(binary.bytes)
     }
 }
 
@@ -228,7 +228,7 @@ mod tests {
     }
 
     fn assert_restored(times: &[i32], start: i32) {
-        let history = ClockHistory(encode(times, start).into());
+        let history = ClockHistory(encode(times, start));
         let restored = history.decode(Centis(start), false).unwrap();
         assert_eq!(restored.len(), times.len());
         for (time, restored) in times.iter().zip(restored) {
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn test_empty() {
-        let history = ClockHistory(Box::new([]));
+        let history = ClockHistory(Vec::new());
         assert_eq!(history.decode(Centis(720_000), false).unwrap(), vec![]);
         assert_eq!(
             history.decode(Centis(720_000), true).unwrap(),
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn test_flagged() {
-        let history = ClockHistory(encode(&[5000, 4000], 6000).into());
+        let history = ClockHistory(encode(&[5000, 4000], 6000));
         let restored = history.decode(Centis(6000), true).unwrap();
         assert_eq!(restored.len(), 3);
         assert_eq!(restored[2], Centis(0));
@@ -284,7 +284,7 @@ mod tests {
         let mut bytes = encode(&[5009, 4321, 2999, 321, 3044, 21, 2055, 77], 6000);
         bytes.truncate(bytes.len() - 2);
         assert!(
-            ClockHistory(bytes.into())
+            ClockHistory(bytes)
                 .decode(Centis(6000), false)
                 .is_err()
         );
