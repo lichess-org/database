@@ -10,13 +10,13 @@ use anyhow::Context as _;
 use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
-use shakmaty::ByColor;
+use shakmaty::{ByColor, KnownOutcome};
 
 use crate::{
     input::{GameId, LilaStatus, LilaVariant, RawGame, Speed, Users},
     issues,
     month::Month,
-    output::{Game, GameColumns, GameResult, Termination},
+    output::{Game, GameColumns, Termination},
     players::{Players, PlayersFingerprint},
 };
 
@@ -252,7 +252,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         rating: ByColor::new_with(|color| raw.player(color).rating()),
         rating_diff: ByColor::new_with(|color| raw.player(color).rating_diff()),
         berserk: ByColor::new_with(|color| raw.player(color).berserked()),
-        result: GameResult::from_winner(raw.winner()),
+        result: KnownOutcome::from_winner(raw.winner()),
         termination,
         start: truncate_to_seconds(raw.start),
         last_move: truncate_to_seconds(raw.last_move),

@@ -14,37 +14,12 @@ use parquet::{
     file::properties::{EnabledStatistics, WriterProperties},
     schema::types::ColumnPath,
 };
-use shakmaty::{ByColor, Color};
+use shakmaty::{ByColor, KnownOutcome};
 
 use crate::{
     input::{Clock, GameId, LilaStatus, LilaVariant, Ply, Speed},
     output::PlayerId,
 };
-
-#[derive(Debug, Copy, Clone)]
-pub enum GameResult {
-    White,
-    Draw,
-    Black,
-}
-
-impl GameResult {
-    pub fn from_winner(winner: Option<Color>) -> GameResult {
-        match winner {
-            Some(Color::White) => GameResult::White,
-            Some(Color::Black) => GameResult::Black,
-            None => GameResult::Draw,
-        }
-    }
-
-    pub fn as_pgn(self) -> &'static str {
-        match self {
-            GameResult::White => "1-0",
-            GameResult::Draw => "1/2-1/2",
-            GameResult::Black => "0-1",
-        }
-    }
-}
 
 #[derive(Debug, Copy, Clone)]
 pub enum Termination {
@@ -123,7 +98,7 @@ pub struct Game {
     pub bot: ByColor<bool>,
     pub rating: ByColor<Option<i16>>,
     pub rating_diff: ByColor<Option<i16>>,
-    pub result: GameResult,
+    pub result: KnownOutcome,
     pub termination: Termination,
     pub start: DateTime,
     pub last_move: DateTime,
@@ -224,7 +199,7 @@ impl GameColumns {
         for (rating_diff_column, rating_diff) in self.rating_diff.as_mut().zip(game.rating_diff) {
             rating_diff_column.append_option(rating_diff);
         }
-        self.result.append_value(game.result.as_pgn());
+        self.result.append_value(game.result.as_str());
         self.termination.append_value(game.termination.as_str());
         self.start.append_value(game.start.timestamp_millis());
         self.last_move
