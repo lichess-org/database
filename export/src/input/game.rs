@@ -2,7 +2,7 @@ use anyhow::{Context as _, anyhow, ensure};
 use mongodb::bson::{DateTime, Document, doc};
 use serde::Deserialize;
 use shakmaty::{
-    ByColor, CastlingMode, Color, Move, PositionError,
+    ByColor, CastlingMode, Color, EnPassantMode, Move, PositionError,
     fen::Fen,
     san::San,
     variant::{Variant, VariantPosition},
@@ -258,9 +258,15 @@ impl RawGame {
         Ok(match &self.huffman_moves {
             Some(huffman_moves) => {
                 ensure!(
-                    self.variant == LilaVariant::Standard && self.initial_fen.is_none(),
+                    self.variant == LilaVariant::Standard,
                     "huffman moves in {:?} game",
                     self.variant
+                );
+                ensure!(
+                    self.initial_fen.is_none()
+                        || Fen::from_position(&self.initial_position()?, EnPassantMode::Legal)
+                            == Fen::default(),
+                    "huffman moves from a non-standard starting position"
                 );
                 Moves::Huffman(huffman_moves.decode(plies)?)
             }

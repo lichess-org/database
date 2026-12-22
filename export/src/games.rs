@@ -10,7 +10,11 @@ use anyhow::Context as _;
 use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
-use shakmaty::{ByColor, Color, EnPassantMode, KnownOutcome, fen::Fen};
+use shakmaty::{
+    ByColor, Color, EnPassantMode, KnownOutcome,
+    fen::Fen,
+    variant::{Variant, VariantPosition},
+};
 
 use crate::{
     input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
@@ -236,8 +240,7 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
     let user_ids = ByColor { white, black };
     let result = KnownOutcome::from_winner(raw.winner());
     let pos = raw.initial_position()?;
-    let fen = (raw.variant != LilaVariant::Standard)
-        .then(|| Fen::from_position(&pos, EnPassantMode::Legal).to_string());
+    let fen = exported_fen(raw.variant, &pos);
     let replayed = match raw.moves()? {
         Moves::Sans(sans) => replay::replay(pos, &sans, result),
         Moves::Huffman(moves) => replay::replay(pos, &moves, result),
@@ -321,6 +324,11 @@ fn clocks(
         .collect::<Option<Vec<_>>>()?;
     clocks.push(spent(usize::from(plies), 0));
     Some(clocks)
+}
+
+fn exported_fen(variant: LilaVariant, pos: &VariantPosition) -> Option<String> {
+    let fen = Fen::from_position(pos, EnPassantMode::Legal);
+    (Variant::from(variant) != Variant::Chess || fen != Fen::default()).then(|| fen.to_string())
 }
 
 fn truncate_to_seconds(date_time: DateTime) -> DateTime {
@@ -464,6 +472,72 @@ impl Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_exported_fen() {
+        let pos = |variant: LilaVariant, fen: Option<&str>| match fen {
+            None => VariantPosition::new(variant.into()),
+            Some(fen) => VariantPosition::from_setup(
+                variant.into(),
+                fen.parse::<Fen>().unwrap().into_setup(),
+                shakmaty::CastlingMode::Chess960,
+            )
+            .unwrap(),
+        };
+        let initial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        assert_eq!(
+            exported_fen(LilaVariant::Standard, &pos(LilaVariant::Standard, None)),
+            None
+        );
+        assert_eq!(
+            exported_fen(
+                LilaVariant::Standard,
+                &pos(LilaVariant::Standard, Some(initial))
+            ),
+            None
+        );
+        assert_eq!(
+            exported_fen(
+                LilaVariant::Standard,
+                &pos(
+                    LilaVariant::Standard,
+                    Some("4k3/8/8/8/8/8/4P3/4K3 b - - 0 7")
+                )
+            )
+            .as_deref(),
+            Some("4k3/8/8/8/8/8/4P3/4K3 b - - 0 7")
+        );
+        assert_eq!(
+            exported_fen(
+                LilaVariant::Standard,
+                &pos(
+                    LilaVariant::Standard,
+                    Some("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
+                )
+            )
+            .as_deref(),
+            Some("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+        );
+        assert_eq!(
+            exported_fen(LilaVariant::Chess960, &pos(LilaVariant::Chess960, None)),
+            None
+        );
+        assert_eq!(
+            exported_fen(
+                LilaVariant::Chess960,
+                &pos(
+                    LilaVariant::Chess960,
+                    Some("bbnrkrqn/pppppppp/8/8/8/8/PPPPPPPP/BBNRKRQN w DFdf - 0 1")
+                )
+            )
+            .as_deref(),
+            Some("bbnrkrqn/pppppppp/8/8/8/8/PPPPPPPP/BBNRKRQN w KQkq - 0 1")
+        );
+        assert_eq!(
+            exported_fen(LilaVariant::Atomic, &pos(LilaVariant::Atomic, None)).as_deref(),
+            Some(initial)
+        );
+    }
 
     #[test]
     fn test_clocks() {
