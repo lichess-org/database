@@ -177,7 +177,8 @@ impl GameColumns {
             moves: BinaryBuilder::new(),
             eval_cp: ListBuilder::new(Int32Builder::new()),
             eval_mate: ListBuilder::new(Int16Builder::new()),
-            clocks: ListBuilder::new(Int32Builder::new()),
+            clocks: ListBuilder::new(Int32Builder::new())
+                .with_field(Field::new_list_field(DataType::Int32, false)),
         }
     }
 
@@ -225,7 +226,7 @@ impl GameColumns {
             .append_option(game.eval_mate.as_deref().map(|evals| evals.iter().copied()));
         self.clocks.append_option(
             game.clocks
-                .as_ref()
+                .as_deref()
                 .map(|clocks| clocks.iter().copied().map(Some)),
         );
     }
@@ -305,7 +306,7 @@ impl GameColumns {
             ),
             Field::new(
                 "clocks",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, true))),
+                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, false))),
                 true,
             ),
         ]))

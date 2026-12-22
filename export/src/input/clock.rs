@@ -2,6 +2,8 @@ use std::fmt;
 
 use serde::Deserialize;
 
+use crate::input::Centis;
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Clock {
     pub limit_seconds: u32,
@@ -9,6 +11,10 @@ pub struct Clock {
 }
 
 impl Clock {
+    pub fn limit(self) -> Centis {
+        Centis(self.limit_seconds as i32 * 100)
+    }
+
     pub fn estimated_total_seconds(self) -> u32 {
         self.limit_seconds
             .saturating_add(40 * u32::from(self.increment_seconds))

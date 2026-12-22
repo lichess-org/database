@@ -7,7 +7,10 @@ use shakmaty::{
     variant::{Variant, VariantPosition},
 };
 
-use crate::input::{Clock, DrawOffers, GameId, UserId, draw_offers::DRAW_OFFERS_RECORDED_SINCE};
+use crate::input::{
+    Centis, Clock, ClockHistory, DrawOffers, GameId, UserId,
+    draw_offers::DRAW_OFFERS_RECORDED_SINCE,
+};
 
 #[derive(Debug, Copy, Clone, Deserialize)]
 #[serde(try_from = "i32")]
@@ -150,9 +153,9 @@ pub struct RawGame {
     #[serde(rename = "c")]
     pub clock: Option<Clock>,
     #[serde(rename = "cw")]
-    pub white_clock_history: Option<bson::Binary>,
+    pub white_clock_history: Option<ClockHistory>,
     #[serde(rename = "cb")]
-    pub black_clock_history: Option<bson::Binary>,
+    pub black_clock_history: Option<ClockHistory>,
 
     #[serde(default, rename = "us")]
     pub user_ids: Vec<UserId>,
@@ -186,6 +189,24 @@ impl RawGame {
 
     pub fn winner(&self) -> Option<Color> {
         self.white_winner.map(Color::from_white)
+    }
+
+    pub fn clock_history(&self) -> anyhow::Result<Option<ByColor<Vec<Centis>>>> {
+        let (Some(clock), Some(white), Some(black)) = (
+            self.clock,
+            &self.white_clock_history,
+            &self.black_clock_history,
+        ) else {
+            return Ok(None);
+        };
+
+        let flagged = matches!(self.status, LilaStatus::OutOfTime)
+            .then(|| Color::from_white(self.ply.0.is_multiple_of(2)));
+
+        Ok(Some(ByColor {
+            white: white.decode(clock.limit(), flagged == Some(Color::White))?,
+            black: black.decode(clock.limit(), flagged == Some(Color::Black))?,
+        }))
     }
 
     pub fn normalized_fen(&self) -> anyhow::Result<Option<Fen>> {

@@ -10,10 +10,10 @@ use anyhow::Context as _;
 use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
-use shakmaty::{ByColor, KnownOutcome};
+use shakmaty::{ByColor, Color, KnownOutcome};
 
 use crate::{
-    input::{GameId, LilaStatus, LilaVariant, RawGame, Speed, Users},
+    input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Ply, RawGame, Speed, Users},
     issues,
     month::Month,
     output::{Game, GameColumns, Termination},
@@ -244,6 +244,10 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         .0
         .checked_sub(raw.start_ply.0)
         .with_context(|| format!("start ply after last ply in {}", raw.id.as_str()))?;
+    let clocks = match (raw.clock, raw.clock_history()?) {
+        (Some(clock), Some(history)) => clocks(clock, &history, raw.start_ply, plies),
+        _ => None,
+    };
     Ok(Some(Game {
         id: raw.id,
         variant: raw.variant,
@@ -264,10 +268,38 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         moves: todo!("moves"),
         eval_cp: raw.analysed.then(|| todo!("eval_cp")),
         eval_mate: raw.analysed.then(|| todo!("eval_mate")),
-        clocks: raw.clock.map(|_| todo!("clocks")),
+        clocks,
         arena_id: raw.arena_id,
         swiss_id: raw.swiss_id,
     }))
+}
+
+fn clocks(
+    clock: Clock,
+    history: &ByColor<Vec<Centis>>,
+    start_ply: Ply,
+    plies: u16,
+) -> Option<Vec<i32>> {
+    let start_color = Color::from_white(start_ply.0.is_multiple_of(2));
+    let initial = i32::try_from(clock.limit_seconds).ok()?;
+    let increment = i32::from(clock.increment_seconds);
+    (0..usize::from(plies))
+        .map(|ply| {
+            let color = if ply.is_multiple_of(2) {
+                start_color
+            } else {
+                !start_color
+            };
+            let side = history.get(color);
+            let index = ply / 2;
+            let current = side.get(index)?.round_seconds();
+            let previous = match index.checked_sub(1) {
+                Some(previous) => side[previous].round_seconds(),
+                None => initial,
+            };
+            Some(previous - current + increment)
+        })
+        .collect()
 }
 
 fn truncate_to_seconds(date_time: DateTime) -> DateTime {

@@ -1,4 +1,5 @@
 mod clock;
+mod clock_history;
 mod db;
 mod draw_offers;
 mod game;
@@ -7,6 +8,7 @@ mod user;
 mod user_id;
 
 pub use clock::{Clock, Speed};
+pub use clock_history::{Centis, ClockHistory};
 pub use db::Db;
 pub use draw_offers::DrawOffers;
 pub use game::{LilaStatus, LilaVariant, Ply, RawGame};
