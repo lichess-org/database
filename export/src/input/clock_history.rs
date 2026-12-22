@@ -283,11 +283,7 @@ mod tests {
     fn test_truncated() {
         let mut bytes = encode(&[5009, 4321, 2999, 321, 3044, 21, 2055, 77], 6000);
         bytes.truncate(bytes.len() - 2);
-        assert!(
-            ClockHistory(bytes)
-                .decode(Centis(6000), false)
-                .is_err()
-        );
+        assert!(ClockHistory(bytes).decode(Centis(6000), false).is_err());
     }
 
     #[test]

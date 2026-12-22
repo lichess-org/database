@@ -245,14 +245,15 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         Moves::Sans(sans) => replay::replay(pos, &sans, result),
         Moves::Huffman(moves) => replay::replay(pos, &moves, result),
     };
-    let issues = issues::detect(&raw, user_ids, replayed.issues);
+    let clock_history = raw.clock_history()?;
+    let issues = issues::detect(&raw, user_ids, clock_history.as_ref(), replayed.issues);
     let plies = raw
         .ply
         .0
         .checked_sub(raw.start_ply.0)
         .with_context(|| format!("start ply after last ply in {}", raw.id.as_str()))?;
-    let clocks = match (raw.clock, raw.clock_history()?) {
-        (Some(clock), Some(history)) => clocks(clock, &history, raw.start_ply, plies),
+    let clocks = match (raw.clock, &clock_history) {
+        (Some(clock), Some(history)) => clocks(clock, history, raw.start_ply, plies),
         _ => None,
     };
     Ok(Some(Game {

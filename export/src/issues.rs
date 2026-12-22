@@ -1,17 +1,22 @@
 use mongodb::bson::DateTime;
-use shakmaty::{Bitboard, ByColor};
+use shakmaty::{Bitboard, ByColor, Color};
 
 use crate::{
-    input::{LilaStatus, LilaVariant, RawGame, UserId},
+    input::{Centis, LilaStatus, LilaVariant, RawGame, UserId},
     output::Issue,
 };
 
-pub fn detect(raw: &RawGame, user_ids: ByColor<&UserId>, replay_issues: Vec<Issue>) -> Vec<Issue> {
+pub fn detect(
+    raw: &RawGame,
+    user_ids: ByColor<&UserId>,
+    clock_history: Option<&ByColor<Vec<Centis>>>,
+    replay_issues: Vec<Issue>,
+) -> Vec<Issue> {
     let mut issues = replay_issues;
     if user_ids.white == user_ids.black {
         issues.push(Issue::SelfPlay);
     }
-    if result_suspect(raw) {
+    if result_suspect(raw, clock_history) {
         issues.push(Issue::ResultSuspect);
     }
     if fen_castling_wrong(raw) {
@@ -70,7 +75,7 @@ fn outages() -> [(DateTime, DateTime); 2] {
     ]
 }
 
-fn result_suspect(raw: &RawGame) -> bool {
+fn result_suspect(raw: &RawGame, clock_history: Option<&ByColor<Vec<Centis>>>) -> bool {
     if !matches!(
         raw.status,
         LilaStatus::Timeout | LilaStatus::OutOfTime | LilaStatus::NoStart
@@ -89,8 +94,21 @@ fn result_suspect(raw: &RawGame) -> bool {
             && (raw.last_move >= from
                 || (raw.last_move.timestamp_millis() + max_remaining_millis
                     >= from.timestamp_millis()
-                    && todo!("end of the game from the clock history")))
+                    && raw.last_move.timestamp_millis()
+                        + clock_history
+                            .and_then(|history| final_turn_millis(raw, history))
+                            .unwrap_or(max_remaining_millis)
+                        >= from.timestamp_millis()))
     })
+}
+
+fn final_turn_millis(raw: &RawGame, history: &ByColor<Vec<Centis>>) -> Option<i64> {
+    let turn = Color::from_white(raw.ply.0.is_multiple_of(2));
+    let moves = usize::from(raw.ply.0.checked_sub(raw.start_ply.0)? / 2);
+    let side = history.get(turn);
+    let before = side.get(moves.checked_sub(1)?)?;
+    let after = side.get(moves).copied().unwrap_or(Centis(0));
+    Some(i64::from(before.0 - after.0).max(0) * 10)
 }
 
 #[cfg(test)]
@@ -143,21 +161,51 @@ mod tests {
         assert!(!rating_suspect(&created("2022-12-23T09:25:00Z")));
     }
 
+    fn result_suspect_without_history(raw: &RawGame) -> bool {
+        result_suspect(raw, None)
+    }
+
     #[test]
     fn test_result_suspect() {
-        assert!(result_suspect(&raw_game(doc! {})));
-        assert!(result_suspect(&raw_game(doc! { "s": 33 })));
-        assert!(!result_suspect(&raw_game(doc! { "s": 31 })));
-        assert!(!result_suspect(&raw_game(doc! {
+        assert!(result_suspect_without_history(&raw_game(doc! {})));
+        assert!(result_suspect_without_history(&raw_game(doc! { "s": 33 })));
+        assert!(!result_suspect_without_history(&raw_game(doc! { "s": 31 })));
+        assert!(!result_suspect_without_history(&raw_game(doc! {
             "ua": DateTime::parse_rfc3339_str("2021-03-12T07:08:00Z").unwrap(),
         })));
-        assert!(!result_suspect(&raw_game(doc! {
+        assert!(!result_suspect_without_history(&raw_game(doc! {
             "ca": DateTime::parse_rfc3339_str("2021-03-12T06:00:00Z").unwrap(),
             "ua": DateTime::parse_rfc3339_str("2021-03-12T06:10:00Z").unwrap(),
         })));
-        assert!(result_suspect(&raw_game(doc! {
+        assert!(result_suspect_without_history(&raw_game(doc! {
             "ca": DateTime::parse_rfc3339_str("2021-03-08T06:50:00Z").unwrap(),
             "ua": DateTime::parse_rfc3339_str("2021-03-08T06:52:00Z").unwrap(),
         })));
+    }
+
+    #[test]
+    fn test_result_suspect_from_clock_history() {
+        let raw = raw_game(doc! {
+            "ua": DateTime::parse_rfc3339_str("2021-03-12T07:00:00Z").unwrap(),
+        });
+        let history = |before: i32, after: Option<i32>| {
+            let mut white = vec![Centis(10000); 19];
+            white.push(Centis(before));
+            white.extend(after.map(Centis));
+            ByColor {
+                white,
+                black: vec![Centis(10000); 20],
+            }
+        };
+        assert!(result_suspect(&raw, None));
+        assert!(result_suspect(&raw, Some(&history(12000, Some(0)))));
+        assert!(result_suspect(&raw, Some(&history(12000, None))));
+        assert!(!result_suspect(&raw, Some(&history(11999, Some(0)))));
+        assert!(!result_suspect(&raw, Some(&history(12000, Some(3000)))));
+        assert!(result_suspect(&raw, Some(&history(15000, Some(3000)))));
+        assert!(result_suspect(
+            &raw,
+            Some(&ByColor::new_with(|_| Vec::new()))
+        ));
     }
 }
