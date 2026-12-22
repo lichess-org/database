@@ -247,7 +247,6 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         Moves::Huffman(moves) => replay::replay(pos, &moves, result),
     };
     let clock_history = raw.clock_history()?;
-    let issues = issues::detect(&raw, user_ids, clock_history.as_ref(), replayed.issues);
     let plies = raw
         .ply
         .0
@@ -259,11 +258,18 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         .start()
         .timestamp_millis()
         + GRACE_MILLIS;
-    let evals = raw
+    let analysis = raw
         .analysis
         .as_ref()
-        .filter(|analysis| raw.analysed && analysis.date.timestamp_millis() < cutoff)
-        .map(|analysis| analysis.aligned(raw.start_ply, plies));
+        .filter(|analysis| raw.analysed && analysis.date.timestamp_millis() < cutoff);
+    let evals = analysis.map(|analysis| analysis.aligned(raw.start_ply, plies));
+    let issues = issues::detect(
+        &raw,
+        user_ids,
+        clock_history.as_ref(),
+        analysis.zip(evals.as_deref()),
+        replayed.issues,
+    );
     let clocks = match (raw.clock, &clock_history) {
         (Some(clock), Some(history)) => clocks(clock, history, raw.start_ply, plies),
         _ => None,

@@ -2,7 +2,7 @@ use mongodb::bson::DateTime;
 use shakmaty::{Bitboard, ByColor, Color};
 
 use crate::{
-    input::{Centis, LilaStatus, LilaVariant, RawGame, UserId},
+    input::{Analysis, Centis, Eval, LilaStatus, LilaVariant, RawGame, UserId},
     output::Issue,
 };
 
@@ -10,6 +10,7 @@ pub fn detect(
     raw: &RawGame,
     user_ids: ByColor<&UserId>,
     clock_history: Option<&ByColor<Vec<Centis>>>,
+    analysis: Option<(&Analysis, &[Eval])>,
     replay_issues: Vec<Issue>,
 ) -> Vec<Issue> {
     let mut issues = replay_issues;
@@ -25,15 +26,50 @@ pub fn detect(
     if rating_suspect(raw) {
         issues.push(Issue::RatingSuspect);
     }
-    if raw.analysed {
-        issues.extend(eval_issues(raw));
+    if let Some((analysis, evals)) = analysis {
+        if eval_wrong(evals) {
+            issues.push(Issue::EvalWrong);
+        }
+        if eval_suspect(raw.variant, analysis.date) {
+            issues.push(Issue::EvalSuspect);
+        }
     }
     issues.sort_unstable();
     issues
 }
 
-fn eval_issues(_raw: &RawGame) -> Vec<Issue> {
-    todo!("eval_wrong, eval_suspect")
+fn eval_wrong(evals: &[Eval]) -> bool {
+    let mut mates: Vec<u16> = evals
+        .iter()
+        .filter_map(|eval| eval.mate)
+        .map(i16::unsigned_abs)
+        .filter(|&mate| mate > 0)
+        .collect();
+    mates.sort_unstable();
+    evals.len() >= 10
+        && mates
+            .chunk_by(|a, b| a == b)
+            .any(|same| same.len() * 10 >= evals.len() * 8)
+}
+
+fn eval_suspect(variant: LilaVariant, date: DateTime) -> bool {
+    let utc = |year, month, day, hour, minute| {
+        DateTime::builder()
+            .year(year)
+            .month(month)
+            .day(day)
+            .hour(hour)
+            .minute(minute)
+            .build()
+            .expect("valid engine incident time")
+    };
+    let opening_evals = utc(2020, 7, 31, 11, 1) <= date && date < utc(2020, 8, 15, 12, 58);
+    let nnue = utc(2020, 11, 29, 0, 0) <= date && date < utc(2020, 12, 28, 0, 0);
+    match variant {
+        LilaVariant::Standard | LilaVariant::FromPosition => false,
+        LilaVariant::Chess960 => opening_evals,
+        _ => opening_evals || nnue,
+    }
 }
 
 fn fen_castling_wrong(raw: &RawGame) -> bool {
@@ -206,6 +242,78 @@ mod tests {
         assert!(result_suspect(
             &raw,
             Some(&ByColor::new_with(|_| Vec::new()))
+        ));
+    }
+
+    #[test]
+    fn test_eval_wrong() {
+        let mates = |mates: &[Option<i16>]| -> Vec<Eval> {
+            mates
+                .iter()
+                .map(|&mate| Eval {
+                    cp: mate.is_none().then_some(20),
+                    mate,
+                })
+                .collect()
+        };
+        let stuck: Vec<Option<i16>> = [5, -5].iter().cycle().take(8).map(|&m| Some(m)).collect();
+        let mut evals = stuck.clone();
+        evals.extend([None, None]);
+        assert!(eval_wrong(&mates(&evals)));
+        evals.push(None);
+        assert!(!eval_wrong(&mates(&evals)));
+        assert!(!eval_wrong(&mates(&stuck)));
+        let forced: Vec<Option<i16>> = (1..=10).rev().map(Some).collect();
+        assert!(!eval_wrong(&mates(&forced)));
+        assert!(!eval_wrong(&mates(&[Some(0); 10])));
+    }
+
+    #[test]
+    fn test_eval_suspect() {
+        let date = |s: &str| DateTime::parse_rfc3339_str(s).unwrap();
+        assert!(!eval_suspect(
+            LilaVariant::Atomic,
+            date("2020-07-31T11:00:59.999Z")
+        ));
+        assert!(eval_suspect(
+            LilaVariant::Atomic,
+            date("2020-07-31T11:01:00Z")
+        ));
+        assert!(eval_suspect(
+            LilaVariant::Chess960,
+            date("2020-08-15T12:57:59Z")
+        ));
+        assert!(!eval_suspect(
+            LilaVariant::Atomic,
+            date("2020-08-15T12:58:00Z")
+        ));
+        assert!(!eval_suspect(
+            LilaVariant::Standard,
+            date("2020-08-01T00:00:00Z")
+        ));
+        assert!(!eval_suspect(
+            LilaVariant::Horde,
+            date("2020-11-28T23:59:59Z")
+        ));
+        assert!(eval_suspect(
+            LilaVariant::Horde,
+            date("2020-11-29T00:00:00Z")
+        ));
+        assert!(eval_suspect(
+            LilaVariant::Crazyhouse,
+            date("2020-12-27T23:59:59Z")
+        ));
+        assert!(!eval_suspect(
+            LilaVariant::Crazyhouse,
+            date("2020-12-28T00:00:00Z")
+        ));
+        assert!(!eval_suspect(
+            LilaVariant::Chess960,
+            date("2020-12-10T00:00:00Z")
+        ));
+        assert!(!eval_suspect(
+            LilaVariant::Standard,
+            date("2020-12-10T00:00:00Z")
         ));
     }
 }

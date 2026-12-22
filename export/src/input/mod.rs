@@ -10,7 +10,7 @@ mod huffman_moves;
 mod user;
 mod user_id;
 
-pub use analysis::{Analysis, RawAnalysis};
+pub use analysis::{Analysis, Eval, RawAnalysis};
 pub use binary_pgn_moves::BinaryPgnMoves;
 pub use clock::{Clock, Speed};
 pub use clock_history::{Centis, ClockHistory};
