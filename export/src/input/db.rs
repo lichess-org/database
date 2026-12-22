@@ -6,7 +6,7 @@ use mongodb::{
     sync::{Client, Cursor, Database},
 };
 
-use crate::input::{RawGame, RawUser, UserId, UserInfo};
+use crate::input::{GameId, RawGame, RawUser, UserId, UserInfo};
 
 pub struct Db {
     db: Database,
@@ -48,10 +48,50 @@ impl Db {
             .db
             .collection::<RawGame>("game5")
             .find(doc! { "ca": { "$gte": from, "$lt": until } })
+            .projection(game_projection())
             .sort(doc! { "ca": 1 })
             .batch_size(u32::try_from(batch_size)?)
             .run()?;
         Ok(GameBatches { cursor, batch_size })
+    }
+
+    pub fn games_by_ids(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawGame>> {
+        let batch_size = u32::try_from(ids.len())?.max(1);
+        let ids: Vec<&str> = ids.iter().map(GameId::as_str).collect();
+        self.db
+            .collection::<RawGame>("game5")
+            .find(doc! { "_id": { "$in": ids } })
+            .projection(game_projection())
+            .batch_size(batch_size)
+            .run()?
+            .map(|game| game.map_err(Into::into))
+            .collect()
+    }
+}
+
+fn game_projection() -> Document {
+    doc! {
+        "ca": 1,
+        "ua": 1,
+        "s": 1,
+        "w": 1,
+        "v": 1,
+        "t": 1,
+        "st": 1,
+        "if": 1,
+        "hp": 1,
+        "pg": 1,
+        "c": 1,
+        "cw": 1,
+        "cb": 1,
+        "cd": 1,
+        "us": 1,
+        "p0": 1,
+        "p1": 1,
+        "tid": 1,
+        "iid": 1,
+        "do": 1,
+        "an": 1,
     }
 }
 
