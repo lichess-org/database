@@ -1,10 +1,11 @@
-use std::fmt;
-
+use anyhow::Context as _;
+use mongodb::bson::Binary;
 use serde::Deserialize;
 
 use crate::input::Centis;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "Binary")]
 pub struct Clock {
     pub limit_seconds: u32,
     pub increment_seconds: u8,
@@ -46,26 +47,11 @@ impl Clock {
     }
 }
 
-impl<'de> Deserialize<'de> for Clock {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct ClockVisitor;
+impl TryFrom<Binary> for Clock {
+    type Error = anyhow::Error;
 
-        impl serde::de::Visitor<'_> for ClockVisitor {
-            type Value = Clock;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("binary clock of at least 8 bytes")
-            }
-
-            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<Clock, E> {
-                Clock::from_bytes(bytes).ok_or_else(|| E::invalid_length(bytes.len(), &self))
-            }
-        }
-
-        deserializer.deserialize_bytes(ClockVisitor)
+    fn try_from(binary: Binary) -> anyhow::Result<Clock> {
+        Clock::from_bytes(&binary.bytes).context("binary clock of at least 8 bytes")
     }
 }
 

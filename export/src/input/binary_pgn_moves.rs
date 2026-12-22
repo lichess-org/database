@@ -1,13 +1,19 @@
-use std::fmt;
-
 use anyhow::{Context as _, bail};
+use mongodb::bson::Binary;
 use serde::Deserialize;
 use shakmaty::{CastlingSide, File, Rank, Role, Square, san::San};
 
 use crate::input::Ply;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(from = "Binary")]
 pub struct BinaryPgnMoves(Box<[u8]>);
+
+impl From<Binary> for BinaryPgnMoves {
+    fn from(binary: Binary) -> BinaryPgnMoves {
+        BinaryPgnMoves(binary.bytes.into_boxed_slice())
+    }
+}
 
 impl BinaryPgnMoves {
     pub fn decode(&self, plies: Ply) -> anyhow::Result<Vec<San>> {
@@ -27,29 +33,6 @@ impl BinaryPgnMoves {
             bytes = &bytes[len..];
         }
         Ok(sans)
-    }
-}
-
-impl<'de> Deserialize<'de> for BinaryPgnMoves {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct BinaryPgnMovesVisitor;
-
-        impl serde::de::Visitor<'_> for BinaryPgnMovesVisitor {
-            type Value = BinaryPgnMoves;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("binary pgn moves")
-            }
-
-            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<BinaryPgnMoves, E> {
-                Ok(BinaryPgnMoves(bytes.into()))
-            }
-        }
-
-        deserializer.deserialize_bytes(BinaryPgnMovesVisitor)
     }
 }
 

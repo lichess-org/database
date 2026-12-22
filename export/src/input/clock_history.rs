@@ -1,6 +1,5 @@
-use std::fmt;
-
 use anyhow::{Context as _, ensure};
+use mongodb::bson::Binary;
 use serde::Deserialize;
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -12,8 +11,15 @@ impl Centis {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(from = "Binary")]
 pub struct ClockHistory(Box<[u8]>);
+
+impl From<Binary> for ClockHistory {
+    fn from(binary: Binary) -> ClockHistory {
+        ClockHistory(binary.bytes.into_boxed_slice())
+    }
+}
 
 impl ClockHistory {
     pub fn decode(&self, start: Centis, flagged: bool) -> anyhow::Result<Vec<Centis>> {
@@ -26,29 +32,6 @@ impl ClockHistory {
             centis.push(Centis(0));
         }
         Ok(centis)
-    }
-}
-
-impl<'de> Deserialize<'de> for ClockHistory {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct ClockHistoryVisitor;
-
-        impl serde::de::Visitor<'_> for ClockHistoryVisitor {
-            type Value = ClockHistory;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("binary clock history")
-            }
-
-            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<ClockHistory, E> {
-                Ok(ClockHistory(bytes.into()))
-            }
-        }
-
-        deserializer.deserialize_bytes(ClockHistoryVisitor)
     }
 }
 

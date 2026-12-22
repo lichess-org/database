@@ -17,7 +17,7 @@ impl Serialize for GameId {
     where
         S: serde::Serializer,
     {
-        serializer.serialize_bytes(&self.0)
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -38,15 +38,9 @@ impl<'de> Deserialize<'de> for GameId {
             fn visit_str<E: serde::de::Error>(self, s: &str) -> Result<GameId, E> {
                 GameId::from_str(s).map_err(E::custom)
             }
-
-            fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<GameId, E> {
-                str::from_utf8(bytes)
-                    .map_err(E::custom)
-                    .and_then(|s| self.visit_str(s))
-            }
         }
 
-        deserializer.deserialize_bytes(GameIdVisitor)
+        deserializer.deserialize_str(GameIdVisitor)
     }
 }
 
