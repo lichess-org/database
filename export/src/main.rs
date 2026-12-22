@@ -58,7 +58,7 @@ fn main() -> anyhow::Result<()> {
     let db = Db::connect(&args.db)?;
 
     // Load users
-    players.merge_users(db.users(|user_id| players.is_bot(user_id))?);
+    players.merge_users(db.users()?)?;
 
     let scan_from = first_missing.start();
     let scan_until = until.next().context("month overflow")?.start();

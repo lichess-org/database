@@ -16,10 +16,9 @@ pub struct RawUser {
 }
 
 impl RawUser {
-    pub fn into_id_and_info(self, keep: impl Fn(&UserId) -> bool) -> Option<(UserId, UserInfo)> {
-        let name = self.username?;
-        let info = UserInfo::new(&self.id, Some(name), self.title);
-        (info != UserInfo::default() || keep(&self.id)).then_some((self.id, info))
+    pub fn into_id_and_info(self) -> Option<(UserId, UserInfo)> {
+        let info = UserInfo::new(&self.id, Some(self.username?), self.title);
+        Some((self.id, info))
     }
 
     pub fn projection() -> Document {

@@ -345,7 +345,7 @@ impl GameColumns {
             // start: 2.08 B/game
             .set_column_compression(ColumnPath::from("start"), zstd15)
             .set_column_encoding(ColumnPath::from("start"), Encoding::DELTA_BINARY_PACKED)
-            // last_move: 2.08 B/game
+            // last_move: 0.12 B/game
             .set_column_compression(ColumnPath::from("last_move"), zstd15)
             .set_column_encoding(ColumnPath::from("last_move"), Encoding::DELTA_BINARY_PACKED)
             // clock_initial: 0.18 B/game
@@ -368,7 +368,7 @@ impl GameColumns {
             // moves: 50.55 B/game
             .set_column_compression(ColumnPath::from("moves"), Compression::UNCOMPRESSED)
             .set_column_encoding(ColumnPath::from("moves"), Encoding::DELTA_LENGTH_BYTE_ARRAY)
-            // eval_cp, eval_meta: 8.84 B/game
+            // eval_cp, eval_mate: 8.84 B/game
             .set_column_compression(ColumnPath::from("eval_cp.list.item"), zstd19)
             .set_column_compression(ColumnPath::from("eval_mate.list.item"), zstd19)
             .set_column_encoding(

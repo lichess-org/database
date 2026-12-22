@@ -112,10 +112,20 @@ impl Players {
         }
     }
 
-    pub fn merge_users(&mut self, mut users: Users) {
+    pub fn merge_users(
+        &mut self,
+        users: impl IntoIterator<Item = anyhow::Result<(UserId, UserInfo)>>,
+    ) -> anyhow::Result<()> {
+        let mut merged = Users::new();
+        for user in users {
+            let (user_id, info) = user?;
+            if info != UserInfo::default() || self.is_bot(&user_id) {
+                merged.insert(user_id, info);
+            }
+        }
         for (user_id, info) in &self.users {
-            if info.bot && !users.contains_key(user_id) {
-                users.insert(
+            if info.bot && !merged.contains_key(user_id) {
+                merged.insert(
                     user_id.clone(),
                     UserInfo {
                         bot: true,
@@ -124,7 +134,8 @@ impl Players {
                 );
             }
         }
-        self.users = users;
+        self.users = merged;
+        Ok(())
     }
 
     pub fn is_bot(&self, user_id: &UserId) -> bool {
@@ -210,16 +221,20 @@ mod tests {
                 (UserId::from("renamed"), info(Some("ReNamed"), None, false)),
             ]),
         };
-        players.merge_users(Users::from([
-            (UserId::from("downgraded"), UserInfo::default()),
-            (
-                UserId::from("renamed"),
-                info(Some("RENAMED"), Some("FM"), false),
-            ),
-        ]));
+        players
+            .merge_users([
+                Ok((UserId::from("downgraded"), UserInfo::default())),
+                Ok((UserId::from("plain"), UserInfo::default())),
+                Ok((
+                    UserId::from("renamed"),
+                    info(Some("RENAMED"), Some("FM"), false),
+                )),
+            ])
+            .unwrap();
         assert!(players.is_bot(&UserId::from("deletedbot")));
         assert!(!players.users.contains_key(&UserId::from("deletedgm")));
         assert!(!players.is_bot(&UserId::from("downgraded")));
+        assert!(!players.users.contains_key(&UserId::from("plain")));
         assert_eq!(
             players.users[&UserId::from("renamed")],
             info(Some("RENAMED"), Some("FM"), false)
