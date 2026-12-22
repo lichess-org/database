@@ -1,8 +1,9 @@
 use anyhow::Context as _;
 use mongodb::{
-    bson::{DateTime, Document, doc},
+    bson::{self, DateTime, Document, RawDocumentBuf, doc},
     sync::{Client, Cursor, Database},
 };
+use serde::de::DeserializeOwned;
 
 use crate::input::{GameId, RawAnalysis, RawGame, RawUser, Users};
 
@@ -24,12 +25,12 @@ impl Db {
         let mut users = Users::new();
         for row in self
             .db
-            .collection::<RawUser>("user4")
+            .collection::<RawDocumentBuf>("user4")
             .find(Document::new())
             .projection(RawUser::projection())
             .run()?
         {
-            if let Some((id, info)) = row?.into_id_and_info() {
+            if let Some((id, info)) = deserialize::<RawUser>("user4", row)?.into_id_and_info() {
                 users.insert(id, info);
             }
         }
@@ -44,7 +45,7 @@ impl Db {
     ) -> anyhow::Result<GameBatches> {
         let cursor = self
             .db
-            .collection::<RawGame>("game5")
+            .collection::<RawDocumentBuf>("game5")
             .find(doc! { "ca": { "$gte": from, "$lt": until }, "ra": true })
             .projection(RawGame::projection())
             .sort(doc! { "ca": 1 })
@@ -57,12 +58,12 @@ impl Db {
         let batch_size = u32::try_from(ids.len())?.max(1);
         let ids: Vec<&str> = ids.iter().map(GameId::as_str).collect();
         self.db
-            .collection::<RawGame>("game5")
+            .collection::<RawDocumentBuf>("game5")
             .find(doc! { "_id": { "$in": ids } })
             .projection(RawGame::projection())
             .batch_size(batch_size)
             .run()?
-            .map(|game| game.map_err(Into::into))
+            .map(|game| deserialize("game5", game))
             .collect()
     }
 
@@ -70,18 +71,32 @@ impl Db {
         let batch_size = u32::try_from(ids.len())?.max(1);
         let ids: Vec<&str> = ids.iter().map(GameId::as_str).collect();
         self.db
-            .collection::<RawAnalysis>("analysis2")
+            .collection::<RawDocumentBuf>("analysis2")
             .find(doc! { "_id": { "$in": ids } })
             .projection(RawAnalysis::projection())
             .batch_size(batch_size)
             .run()?
-            .map(|analysis| analysis.map_err(Into::into))
+            .map(|analysis| deserialize("analysis2", analysis))
             .collect()
     }
 }
 
+fn deserialize<T: DeserializeOwned>(
+    collection: &str,
+    document: mongodb::error::Result<RawDocumentBuf>,
+) -> anyhow::Result<T> {
+    let document = document.with_context(|| format!("failed to read from {collection}"))?;
+    bson::deserialize_from_slice(document.as_bytes()).with_context(|| {
+        let id = match document.get("_id") {
+            Ok(Some(id)) => format!("{id:?}"),
+            _ => "without _id".to_owned(),
+        };
+        format!("failed to deserialize {collection} document {id}")
+    })
+}
+
 pub struct GameBatches {
-    cursor: Cursor<RawGame>,
+    cursor: Cursor<RawDocumentBuf>,
     batch_size: usize,
 }
 
@@ -91,11 +106,25 @@ impl Iterator for GameBatches {
     fn next(&mut self) -> Option<Self::Item> {
         let mut batch = Vec::with_capacity(self.batch_size);
         for game in self.cursor.by_ref().take(self.batch_size) {
-            match game {
+            match deserialize("game5", game) {
                 Ok(game) => batch.push(game),
-                Err(err) => return Some(Err(err.into())),
+                Err(err) => return Some(Err(err)),
             }
         }
         (!batch.is_empty()).then_some(Ok(batch))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mongodb::bson::rawdoc;
+
+    use super::*;
+
+    #[test]
+    fn test_deserialize_error_names_document() {
+        let document = rawdoc! { "_id": "abcdefgh", "s": "not a status" };
+        let err = deserialize::<RawGame>("game5", Ok(document)).unwrap_err();
+        assert!(format!("{err:#}").contains("game5 document String(\"abcdefgh\")"));
     }
 }

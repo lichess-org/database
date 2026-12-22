@@ -79,9 +79,13 @@ impl Games {
         users: &Users,
     ) -> anyhow::Result<()> {
         self.route(scan_until, players, users)?;
-        players.commit(&self.out, users)?;
-        for partition in self.partitions.values_mut() {
-            partition.close()?;
+        players
+            .commit(&self.out, users)
+            .context("failed to write players.parquet")?;
+        for (key, partition) in &mut self.partitions {
+            partition
+                .close()
+                .with_context(|| format!("failed to close partition {key}"))?;
         }
         Ok(())
     }
@@ -101,10 +105,13 @@ impl Games {
                 break;
             }
             self.route_until(boundary.start(), players, users)?;
-            players.commit(&self.out, users)?;
+            players
+                .commit(&self.out, users)
+                .context("failed to write players.parquet")?;
             self.close_month(self.next_close)?;
             self.next_close = boundary;
-            self.commit_state(players)?;
+            self.commit_state(players)
+                .with_context(|| format!("failed to write state for {}", self.next_close))?;
         }
 
         self.route_until(watermark, players, users)
@@ -124,15 +131,23 @@ impl Games {
                 self.unfinished.push(raw.id);
                 continue;
             }
-            let Some(game) = convert(raw, players, users)? else {
+            let id = raw.id;
+            let Some(game) = convert(raw, players, users)
+                .with_context(|| format!("failed to convert game {id}"))?
+            else {
                 continue;
             };
-            let key = PartitionKey::of(&game)?;
+            let key = PartitionKey::of(&game).with_context(|| format!("game {id}"))?;
             let partition = match self.partitions.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key, self.from)?),
+                Entry::Vacant(entry) => entry.insert(
+                    Partition::open(&self.out, key, self.from)
+                        .with_context(|| format!("failed to open partition {key}"))?,
+                ),
             };
-            partition.push(&game)?;
+            partition
+                .push(&game)
+                .with_context(|| format!("failed to write partition {key}"))?;
         }
         Ok(())
     }
@@ -172,7 +187,9 @@ impl Games {
     fn close_month(&mut self, month: Month) -> anyhow::Result<()> {
         for key in PartitionKey::all_of(month) {
             if let Some(partition) = self.partitions.get_mut(&key) {
-                partition.close()?;
+                partition
+                    .close()
+                    .with_context(|| format!("failed to close partition {key}"))?;
             }
         }
         Ok(())
