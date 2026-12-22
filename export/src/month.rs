@@ -1,5 +1,6 @@
 use std::fmt;
 
+use jiff::tz::TimeZone;
 use mongodb::bson::DateTime;
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd)]
@@ -21,7 +22,7 @@ impl Month {
     }
 
     pub fn from_date_time(date_time: DateTime) -> Option<Month> {
-        let zoned = date_time.to_jiff().in_tz("UTC").expect("utc");
+        let zoned = date_time.to_jiff().to_zoned(TimeZone::UTC);
         Month::from_year_month(u32::try_from(zoned.year()).ok()?, zoned.month() as u32)
     }
 
@@ -31,6 +32,12 @@ impl Month {
 
     pub fn month_of_year(self) -> u32 {
         (self.since_epoch % 12) + 1
+    }
+
+    pub fn prev(self) -> Option<Month> {
+        Some(Month {
+            since_epoch: self.since_epoch.checked_sub(1)?,
+        })
     }
 
     pub fn next(self) -> Option<Month> {

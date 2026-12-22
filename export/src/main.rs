@@ -4,23 +4,28 @@ use anyhow::{Context as _, ensure};
 use arrow::{array::AsArray as _, datatypes::UInt32Type};
 use clap::Parser;
 use mongodb::{
-    bson::{Document, doc},
+    bson::{DateTime, Document, doc},
     sync::Client,
 };
 
-mod games;
+// TODO: mod games;
 mod input;
 mod month;
 mod output;
+mod partition;
 mod players;
 
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 use crate::{
     input::{RawGame, RawUser, UserId},
+    month::Month,
     output::{PlayerColumns, PlayerId},
+    partition::PartitionKey,
     players::Players,
 };
+
+const GRACE_DAYS: i64 = 22;
 
 #[derive(Parser)]
 struct Args {
@@ -75,6 +80,20 @@ impl Args {
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
+
+    let until = Month::from_date_time(DateTime::from_millis(
+        DateTime::now().timestamp_millis() - GRACE_DAYS * 24 * 60 * 60 * 1000,
+    ))
+    .and_then(Month::prev)
+    .context("no month to export")?;
+
+    let Some(first_missing) =
+        PartitionKey::first_missing(&args.out, until).context("failed to scan --out")?
+    else {
+        println!("up to date until {until}");
+        return Ok(());
+    };
+    println!("exporting from {first_missing} until {until}");
 
     let players = args.load_players().context("failed to load --players")?;
 

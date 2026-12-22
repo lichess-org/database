@@ -7,6 +7,7 @@ anyhow = "1"
 arrow = "60"
 bson = { version = "3.1.0", features = ["jiff-0_2"] }
 clap = { version = "4", features = ["derive"] }
+jiff = "0.2"
 mongodb = { version = "3", features = ["sync", "bson-3"] }
 parquet = { version = "60", features = ["arrow"] }
 serde = { version = "1", features = ["derive"] }

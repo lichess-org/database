@@ -5,62 +5,18 @@ use std::{io, mem};
 
 use mongodb::bson::DateTime;
 
-use crate::month::Month;
+use crate::input::RawGame;
 use crate::output::GameColumns;
-use crate::{
-    input::{LilaVariant, Month, RawGame},
-    output::Speed,
-};
+use crate::partition::PartitionKey;
 
 pub struct Games {
     unordered: Vec<RawGame>,
     partitions: HashMap<PartitionKey, Partition>,
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub struct PartitionKey {
-    variant: LilaVariant,
-    month: Month,
-    speed: Speed,
-}
-
-impl PartitionKey {
-    pub fn all_until(until: Month) -> impl Iterator<Item = PartitionKey> {
-        iter::successors(Month::from_year_month(2013, 1), |month| month.next())
-            .take_while(move |&month| month <= until)
-            .flat_map(|month| {
-                LilaVariant::ALL.iter().flat_map(move |&variant| {
-                    Speed::ALL.iter().map(move |&speed| PartitionKey {
-                        variant,
-                        month,
-                        speed,
-                    })
-                })
-            })
-    }
-}
-
 enum Partition {
     Existing,
     Pending { buffer: GameColumns },
-}
-
-impl Partition {
-    fn open(key: PartitionKey) -> anyhow::Result<Partition> {
-        let file = match File::create_new(format!(
-            "out/{}/{}/year={}/month={}",
-            key.variant,
-            key.speed,
-            key.month.year(),
-            key.month.month_of_year()
-        )) {
-            Ok(file) => file,
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                return Ok(Partition::Existing);
-            }
-            Err(e) => return Err(e.into()),
-        };
-    }
 }
 
 impl Games {
