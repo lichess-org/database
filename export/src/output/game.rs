@@ -17,7 +17,7 @@ use parquet::{
 use shakmaty::ByColor;
 
 use crate::{
-    input::{Clock, GameId, LilaVariant, Speed},
+    input::{Clock, GameId, LilaVariant, Ply, Speed},
     output::PlayerId,
 };
 
@@ -66,7 +66,7 @@ pub struct Game {
     pub berserk: ByColor<bool>,
     pub fen: Option<String>,
     pub plies: u16,
-    pub draw_offers: Option<ByColor<Vec<u16>>>,
+    pub draw_offers: Option<ByColor<Vec<Ply>>>,
     pub issues: Vec<Issue>,
     pub moves: Vec<u8>,
     pub eval_cp: Vec<Option<i32>>,
@@ -167,22 +167,26 @@ impl GameColumns {
         }
         self.fen.append_option(game.fen.as_deref());
         self.plies.append_value(game.plies);
-        for (color, draw_offers_column) in self.draw_offers.as_mut().zip_color() {
-            match &game.draw_offers {
-                Some(draw_offers) => {
-                    draw_offers_column
-                        .values()
-                        .append_slice(draw_offers.get(color));
-                    draw_offers_column.append(true);
-                }
-                None => draw_offers_column.append_null(),
-            }
-        }
+        self.push_draw_offers(game.draw_offers.as_ref());
         todo!("issues");
         self.moves.append_value(&game.moves);
         todo!("eval_cp");
         todo!("eval_mate");
         todo!("clocks");
+    }
+
+    fn push_draw_offers(&mut self, draw_offers: Option<&ByColor<Vec<Ply>>>) {
+        for (color, column) in self.draw_offers.as_mut().zip_color() {
+            match draw_offers {
+                Some(draw_offers) => {
+                    for ply in draw_offers.get(color) {
+                        column.values().append_value(ply.0);
+                    }
+                    column.append(true);
+                }
+                None => column.append_null(),
+            }
+        }
     }
 
     pub fn schema() -> SchemaRef {

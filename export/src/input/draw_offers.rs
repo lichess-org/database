@@ -4,8 +4,8 @@ use shakmaty::Color;
 
 use crate::input::Ply;
 
-// 2021-03-13T07:08:07.915Z
-pub const DRAW_OFFERS_RECORDED_SINCE: DateTime = DateTime::from_millis(1_615_619_287_915);
+// 2021-03-13T07:09:37.855Z
+pub const DRAW_OFFERS_RECORDED_SINCE: DateTime = DateTime::from_millis(1_615_619_377_855);
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(transparent)]
