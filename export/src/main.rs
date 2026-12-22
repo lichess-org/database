@@ -8,16 +8,18 @@ use mongodb::{
     sync::Client,
 };
 
+mod games;
 mod input;
+mod month;
 mod output;
-mod player;
+mod players;
 
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 use crate::{
     input::{RawGame, RawUser, UserId},
     output::{PlayerColumns, PlayerId},
-    player::Players,
+    players::Players,
 };
 
 #[derive(Parser)]

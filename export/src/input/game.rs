@@ -1,5 +1,5 @@
 use anyhow::bail;
-use mongodb::bson;
+use mongodb::bson::{self, DateTime};
 use serde::Deserialize;
 
 use crate::input::{GameId, UserId};
@@ -47,7 +47,7 @@ impl TryFrom<i32> for LilaStatus {
     }
 }
 
-#[derive(Debug, Copy, Clone, Default, Deserialize)]
+#[derive(Debug, Copy, Clone, Default, Deserialize, PartialEq, Eq, Ord, PartialOrd)]
 #[serde(try_from = "i32")]
 pub enum LilaVariant {
     #[default]
@@ -105,9 +105,9 @@ pub struct RawGame {
     #[serde(rename = "_id")]
     pub id: GameId,
     #[serde(rename = "ca")]
-    pub start: bson::DateTime,
+    pub start: DateTime,
     #[serde(rename = "ua")]
-    pub last_move: bson::DateTime,
+    pub last_move: DateTime,
     #[serde(rename = "s")]
     pub status: LilaStatus,
     #[serde(rename = "w")]

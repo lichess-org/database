@@ -7,6 +7,7 @@ use arrow::{
     },
     datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit},
 };
+use bson::DateTime;
 use parquet::{
     basic::{Compression, Encoding, ZstdLevel},
     file::properties::{EnabledStatistics, WriterProperties},
@@ -20,7 +21,7 @@ use crate::{
 };
 
 #[derive(Debug, Copy, Clone)]
-enum Speed {
+pub enum Speed {
     UltraBullet,
     Bullet,
     Blitz,
@@ -43,7 +44,7 @@ impl Speed {
 }
 
 #[derive(Debug, Copy, Clone)]
-enum GameResult {
+pub enum GameResult {
     White,
     Draw,
     Black,
@@ -60,7 +61,7 @@ impl GameResult {
 }
 
 #[derive(Debug, Copy, Clone)]
-enum Termination {}
+pub enum Termination {}
 
 impl Termination {
     pub fn as_str(self) -> &'static str {
@@ -68,7 +69,7 @@ impl Termination {
     }
 }
 
-enum Issue {}
+pub enum Issue {}
 
 pub struct BorrowedGame<'a> {
     id: GameId,
@@ -82,8 +83,8 @@ pub struct BorrowedGame<'a> {
     rating_diff: ByColor<i16>,
     result: GameResult,
     termination: Termination,
-    start: Instant,
-    last_move: Instant,
+    start: DateTime,
+    last_move: DateTime,
     clock_initial: Option<u32>,
     clock_increment: Option<u16>,
     berserk: ByColor<bool>,
