@@ -1,11 +1,11 @@
 use std::{
-    collections::HashMap,
     fs::{self, File},
     path::Path,
 };
 
 use anyhow::{Context as _, ensure};
 use arrow::{array::AsArray as _, datatypes::UInt32Type};
+use indexmap::IndexSet;
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
@@ -16,10 +16,13 @@ use crate::{
 };
 
 pub struct Players {
-    ids: HashMap<UserId, PlayerId>,
-    players: Vec<UserId>, // indexed by PlayerId
+    players: IndexSet<UserId>, // indexed by PlayerId
     checksum: Xxh3,
     users: Users,
+}
+
+fn player_id(index: usize) -> PlayerId {
+    PlayerId(u32::try_from(index).expect("32 bit player id"))
 }
 
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,13 +32,16 @@ pub struct PlayersFingerprint {
 }
 
 impl Players {
-    pub fn load(out: &Path, fingerprint: PlayersFingerprint) -> anyhow::Result<Players> {
-        let mut players = Players {
-            ids: HashMap::new(),
-            players: Vec::new(),
+    fn new() -> Players {
+        Players {
+            players: IndexSet::new(),
             checksum: Xxh3::new(),
             users: Users::new(),
-        };
+        }
+    }
+
+    pub fn load(out: &Path, fingerprint: PlayersFingerprint) -> anyhow::Result<Players> {
+        let mut players = Players::new();
         if fingerprint.len == 0 {
             return Ok(players);
         }
@@ -102,7 +108,7 @@ impl Players {
     }
 
     fn len(&self) -> u32 {
-        u32::try_from(self.players.len()).expect("32 bit player id")
+        player_id(self.players.len()).into()
     }
 
     pub fn fingerprint(&self) -> PlayersFingerprint {
@@ -143,16 +149,12 @@ impl Players {
     }
 
     pub fn assign_id(&mut self, user_id: &UserId) -> PlayerId {
-        if let Some(player_id) = self.ids.get(user_id).copied() {
-            player_id
-        } else {
-            let player_id = PlayerId(self.len());
-            self.ids.insert(user_id.clone(), player_id);
-            self.players.push(user_id.clone());
-            self.checksum.update(user_id.as_str().as_bytes());
-            self.checksum.update(&[0]);
-            player_id
+        if let Some(index) = self.players.get_index_of(user_id) {
+            return player_id(index);
         }
+        self.checksum.update(user_id.as_str().as_bytes());
+        self.checksum.update(&[0]);
+        player_id(self.players.insert_full(user_id.clone()).0)
     }
 
     fn export(&self) -> impl Iterator<Item = BorrowedPlayer<'_>> {
@@ -160,10 +162,9 @@ impl Players {
             .iter()
             .enumerate()
             .map(move |(index, user_id)| {
-                let player_id = PlayerId(u32::try_from(index).expect("32 bit player id"));
                 let user_info = self.users.get(user_id);
                 BorrowedPlayer {
-                    id: player_id,
+                    id: player_id(index),
                     name: user_info
                         .and_then(|u| u.name.as_deref())
                         .unwrap_or(user_id.as_str()),
@@ -208,9 +209,6 @@ mod tests {
     #[test]
     fn test_merge_users() {
         let mut players = Players {
-            ids: HashMap::new(),
-            players: Vec::new(),
-            checksum: Xxh3::new(),
             users: Users::from([
                 (UserId::from("deletedbot"), info(None, None, true)),
                 (
@@ -220,6 +218,7 @@ mod tests {
                 (UserId::from("downgraded"), info(None, None, true)),
                 (UserId::from("renamed"), info(Some("ReNamed"), None, false)),
             ]),
+            ..Players::new()
         };
         players
             .merge_users([
