@@ -113,6 +113,9 @@ impl TryFrom<i32> for LilaVariant {
     }
 }
 
+#[derive(Debug, Default, Deserialize, Copy, Clone)]
+pub struct Ply(pub u16);
+
 #[derive(Debug, Deserialize)]
 pub struct RawGame {
     #[serde(rename = "_id")]
@@ -128,9 +131,9 @@ pub struct RawGame {
     #[serde(default, rename = "v")]
     pub variant: LilaVariant,
     #[serde(rename = "t")]
-    pub ply: i32,
+    pub ply: Ply,
     #[serde(default, rename = "st")]
-    pub start_ply: i32,
+    pub start_ply: Ply,
     #[serde(rename = "if")]
     pub initial_fen: Option<String>,
 
@@ -145,8 +148,6 @@ pub struct RawGame {
     pub white_clock_history: Option<bson::Binary>,
     #[serde(rename = "cb")]
     pub black_clock_history: Option<bson::Binary>,
-    #[serde(rename = "cd")]
-    pub days_per_move: Option<i32>,
 
     #[serde(default, rename = "us")]
     pub user_ids: Vec<UserId>,
