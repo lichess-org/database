@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use shakmaty::{ByColor, Color, KnownOutcome};
 
 use crate::{
-    GRACE_MILLIS,
     input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
     issues,
     month::Month,
@@ -67,11 +66,7 @@ impl Games {
 
     pub fn finish(&mut self, scan_until: DateTime, players: &mut Players) -> anyhow::Result<()> {
         self.route(scan_until, players)?;
-        for (key, partition) in self.partitions.drain() {
-            partition
-                .close()
-                .with_context(|| format!("failed to close partition {key}"))?;
-        }
+        debug_assert!(self.partitions.is_empty());
         Ok(())
     }
 
@@ -112,8 +107,8 @@ impl Games {
             if month < self.next_close {
                 continue;
             }
-            let Some(game) =
-                convert(raw, players).with_context(|| format!("failed to convert game {id}"))?
+            let Some(game) = convert(raw, month, players)
+                .with_context(|| format!("failed to convert game {id}"))?
             else {
                 continue;
             };
@@ -230,7 +225,7 @@ pub fn load_state(out: &Path, month: Month) -> anyhow::Result<State> {
     Ok(state)
 }
 
-fn convert(raw: RawGame, players: &mut Players) -> anyhow::Result<Option<Game>> {
+fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<Option<Game>> {
     if raw.variant == LilaVariant::FromPosition {
         return Ok(None);
     }
@@ -249,19 +244,15 @@ fn convert(raw: RawGame, players: &mut Players) -> anyhow::Result<Option<Game>> 
     };
     let clock_history = raw.clock_history()?;
     let plies = raw.plies()?;
-    let cutoff = Month::from_date_time(raw.last_move)
-        .and_then(Month::next)
-        .context("last move out of range")?
-        .start()
-        .timestamp_millis()
-        + GRACE_MILLIS;
+    let cutoff = month.cutoff().context("month overflow")?;
     let analysis = raw
         .analysis
         .as_ref()
-        .filter(|analysis| raw.analysed && analysis.date.timestamp_millis() < cutoff);
+        .filter(|analysis| raw.analysed && analysis.date < cutoff);
     let evals = analysis.map(|analysis| analysis.aligned(raw.start_ply, plies));
     let issues = issues::detect(
         &raw,
+        plies,
         user_ids,
         clock_history.as_ref(),
         analysis.zip(evals.as_deref()),

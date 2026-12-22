@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, iter, path::PathBuf};
 
 use anyhow::Context as _;
 use clap::Parser;
@@ -19,8 +19,6 @@ use crate::{
     players::Players,
 };
 
-pub const GRACE_MILLIS: i64 = 22 * 24 * 60 * 60 * 1000;
-
 const BATCH_SIZE: usize = 1000;
 
 #[derive(Parser)]
@@ -37,11 +35,10 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
     // Until --until, at most today minus grace period
-    let latest = Month::from_date_time(DateTime::from_millis(
-        DateTime::now().timestamp_millis() - GRACE_MILLIS,
-    ))
-    .and_then(Month::prev)
-    .context("no month to export")?;
+    let now = DateTime::now();
+    let latest = iter::successors(Month::from_date_time(now), |month| month.prev())
+        .find(|month| month.cutoff().is_some_and(|cutoff| cutoff <= now))
+        .context("no month to export")?;
     let until = args.until.map_or(latest, |until| until.min(latest));
 
     // Find the first missing month in the output directory
@@ -60,14 +57,13 @@ fn main() -> anyhow::Result<()> {
     // Load users
     players.merge_users(db.users()?)?;
 
+    // Scan games
     let scan_from = first_missing.start();
     let scan_until = until.next().context("month overflow")?.start();
     println!(
         "fetching {} unfinished games, scanning games created from {scan_from} until {scan_until}",
         state.unfinished.len()
     );
-
-    // Scan games
     let mut games = Games::new(args.out.clone(), first_missing, until);
     for ids in state.unfinished.chunks(BATCH_SIZE) {
         games.push_batch(with_analyses(&db, db.games_by_ids(ids)?)?, &mut players)?;

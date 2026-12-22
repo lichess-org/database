@@ -8,6 +8,7 @@ use crate::{
 
 pub fn detect(
     raw: &RawGame,
+    plies: u16,
     user_ids: ByColor<&UserId>,
     clock_history: Option<&ByColor<Vec<Centis>>>,
     analysis: Option<(&Analysis, &[Eval])>,
@@ -17,7 +18,7 @@ pub fn detect(
     if user_ids.white == user_ids.black {
         issues.push(Issue::SelfPlay);
     }
-    if result_suspect(raw, clock_history) {
+    if result_suspect(raw, plies, clock_history) {
         issues.push(Issue::ResultSuspect);
     }
     if fen_castling_wrong(raw) {
@@ -112,7 +113,7 @@ fn outages() -> [(DateTime, DateTime); 2] {
     ]
 }
 
-fn result_suspect(raw: &RawGame, clock_history: Option<&ByColor<Vec<Centis>>>) -> bool {
+fn result_suspect(raw: &RawGame, plies: u16, clock_history: Option<&ByColor<Vec<Centis>>>) -> bool {
     if !matches!(
         raw.status,
         LilaStatus::Timeout | LilaStatus::OutOfTime | LilaStatus::NoStart
@@ -122,9 +123,9 @@ fn result_suspect(raw: &RawGame, clock_history: Option<&ByColor<Vec<Centis>>>) -
     let Some(clock) = raw.clock else {
         return false;
     };
-    let plies = i64::from(raw.ply.0.saturating_sub(raw.start_ply.0));
-    let max_remaining_millis =
-        (i64::from(clock.limit_seconds) + i64::from(clock.increment_seconds) * plies) * 1000;
+    let max_remaining_millis = (i64::from(clock.limit_seconds)
+        + i64::from(clock.increment_seconds) * i64::from(plies))
+        * 1000;
     outages().into_iter().any(|(from, until)| {
         raw.start < until
             && raw.last_move < until
@@ -133,15 +134,15 @@ fn result_suspect(raw: &RawGame, clock_history: Option<&ByColor<Vec<Centis>>>) -
                     >= from.timestamp_millis()
                     && raw.last_move.timestamp_millis()
                         + clock_history
-                            .and_then(|history| final_turn_millis(raw, history))
+                            .and_then(|history| final_turn_millis(raw, plies, history))
                             .unwrap_or(max_remaining_millis)
                         >= from.timestamp_millis()))
     })
 }
 
-fn final_turn_millis(raw: &RawGame, history: &ByColor<Vec<Centis>>) -> Option<i64> {
+fn final_turn_millis(raw: &RawGame, plies: u16, history: &ByColor<Vec<Centis>>) -> Option<i64> {
     let turn = Color::from_white(raw.ply.0.is_multiple_of(2));
-    let moves = usize::from(raw.ply.0.checked_sub(raw.start_ply.0)? / 2);
+    let moves = usize::from(plies / 2);
     let side = history.get(turn);
     let before = side.get(moves.checked_sub(1)?)?;
     let after = side.get(moves).copied().unwrap_or(Centis(0));
@@ -199,7 +200,7 @@ mod tests {
     }
 
     fn result_suspect_without_history(raw: &RawGame) -> bool {
-        result_suspect(raw, None)
+        result_suspect(raw, raw.plies().unwrap(), None)
     }
 
     #[test]
@@ -234,14 +235,35 @@ mod tests {
                 black: vec![Centis(10000); 20],
             }
         };
-        assert!(result_suspect(&raw, None));
-        assert!(result_suspect(&raw, Some(&history(12000, Some(0)))));
-        assert!(result_suspect(&raw, Some(&history(12000, None))));
-        assert!(!result_suspect(&raw, Some(&history(11999, Some(0)))));
-        assert!(!result_suspect(&raw, Some(&history(12000, Some(3000)))));
-        assert!(result_suspect(&raw, Some(&history(15000, Some(3000)))));
+        assert!(result_suspect(&raw, raw.plies().unwrap(), None));
         assert!(result_suspect(
             &raw,
+            raw.plies().unwrap(),
+            Some(&history(12000, Some(0)))
+        ));
+        assert!(result_suspect(
+            &raw,
+            raw.plies().unwrap(),
+            Some(&history(12000, None))
+        ));
+        assert!(!result_suspect(
+            &raw,
+            raw.plies().unwrap(),
+            Some(&history(11999, Some(0)))
+        ));
+        assert!(!result_suspect(
+            &raw,
+            raw.plies().unwrap(),
+            Some(&history(12000, Some(3000)))
+        ));
+        assert!(result_suspect(
+            &raw,
+            raw.plies().unwrap(),
+            Some(&history(15000, Some(3000)))
+        ));
+        assert!(result_suspect(
+            &raw,
+            raw.plies().unwrap(),
             Some(&ByColor::new_with(|_| Vec::new()))
         ));
     }

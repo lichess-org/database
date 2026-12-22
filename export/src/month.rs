@@ -5,6 +5,8 @@ use anyhow::{Context as _, ensure};
 use jiff::tz::TimeZone;
 use mongodb::bson::DateTime;
 
+const GRACE_MILLIS: i64 = 22 * 24 * 60 * 60 * 1000;
+
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct Month {
     since_epoch: u32,
@@ -45,6 +47,12 @@ impl Month {
             .expect("valid month")
     }
 
+    pub fn cutoff(self) -> Option<DateTime> {
+        Some(DateTime::from_millis(
+            self.next()?.start().timestamp_millis() + GRACE_MILLIS,
+        ))
+    }
+
     pub fn prev(self) -> Option<Month> {
         Some(Month {
             since_epoch: self.since_epoch.checked_sub(1)?,
@@ -83,6 +91,15 @@ impl FromStr for Month {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_cutoff() {
+        let month: Month = "2026-11".parse().unwrap();
+        assert_eq!(
+            month.cutoff(),
+            Some(DateTime::parse_rfc3339_str("2026-12-23T00:00:00Z").unwrap())
+        );
+    }
 
     #[test]
     fn test_from_str() {
