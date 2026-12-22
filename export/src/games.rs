@@ -159,7 +159,7 @@ impl Games {
         file.sync_all()?;
 
         let dir = self.out.join(".state");
-        fs::create_dir_all(&dir)?;
+        create_dir_all_durable(&dir)?;
         fs::rename(&staged, dir.join(state_file_name(self.next_close)))?;
         File::open(&dir)?.sync_all()?;
         Ok(())
@@ -358,6 +358,22 @@ fn month_path(month: Month) -> PathBuf {
         .join(format!("month={:02}", month.month_of_year()))
 }
 
+fn create_dir_all_durable(dir: &Path) -> io::Result<()> {
+    if dir.try_exists()? {
+        return Ok(());
+    }
+    let parent = match dir.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    create_dir_all_durable(parent)?;
+    match fs::create_dir(dir) {
+        Ok(()) => File::open(parent)?.sync_all(),
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
 fn remove_stale_partitions(out: &Path, month: Month, written: &HashSet<PathBuf>) -> io::Result<()> {
     let variants = match fs::read_dir(out.join("games")) {
         Ok(variants) => variants,
@@ -482,7 +498,7 @@ impl Target {
         self.finish_file()?;
         File::open(&self.staging)?.sync_all()?;
         let parent = self.dir.parent().context("partition without parent")?;
-        fs::create_dir_all(parent)?;
+        create_dir_all_durable(parent)?;
         match fs::remove_dir_all(&self.dir) {
             Ok(()) => {}
             Err(err) if err.kind() == io::ErrorKind::NotFound => {}
@@ -793,6 +809,18 @@ mod tests {
             "{id} draw offers"
         );
         assert_eq!(game.issues, expected.issues, "{id} issues");
+    }
+
+    #[test]
+    fn test_create_dir_all_durable() {
+        let dir = TempDir::new().unwrap();
+        let nested = dir.path().join("games").join("standard").join("blitz");
+        create_dir_all_durable(&nested).unwrap();
+        assert!(nested.is_dir());
+        create_dir_all_durable(&nested).unwrap();
+
+        File::create(dir.path().join("file")).unwrap();
+        assert!(create_dir_all_durable(&dir.path().join("file").join("dir")).is_err());
     }
 
     #[test]
