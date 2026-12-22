@@ -14,15 +14,16 @@ pub fn replay(mut pos: VariantPosition, sans: &[San], result: KnownOutcome) -> R
     let mut issues = Vec::new();
     let mut complete = true;
     for &san in sans {
-        if let Outcome::Known(_) = pos.outcome() {
+        if pos.is_insufficient_material() {
             push_once(&mut issues, Issue::MovesAfterEnd);
-            if pos.is_variant_end() || pos.legal_moves().is_empty() {
-                complete = false;
-                break;
-            }
         }
         let Some(m) = resolve(&pos, san) else {
-            issues.push(Issue::IllegalMove);
+            let issue = if pos.is_variant_end() || pos.legal_moves().is_empty() {
+                Issue::MovesAfterEnd
+            } else {
+                Issue::IllegalMove
+            };
+            push_once(&mut issues, issue);
             complete = false;
             break;
         };
@@ -126,6 +127,31 @@ mod tests {
             [Issue::IllegalMove]
         );
         assert_eq!(issues(Variant::Chess, &["e4", "e5"], WHITE), []);
+    }
+
+    #[test]
+    fn test_moves_after_insufficient_material() {
+        let start = VariantPosition::from_setup(
+            Variant::Chess,
+            "k7/8/8/8/8/8/8/K6N w - - 0 1"
+                .parse::<shakmaty::fen::Fen>()
+                .unwrap()
+                .into_setup(),
+            shakmaty::CastlingMode::Standard,
+        )
+        .unwrap();
+        let moves = sans(&["Ng3", "Kb8", "Nf5"]);
+        let replayed = replay(start.clone(), &moves, KnownOutcome::Draw);
+        assert_eq!(replayed.issues, [Issue::MovesAfterEnd]);
+
+        let mut pos = start;
+        let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
+        for san in moves {
+            let m = san.to_move(&pos).unwrap();
+            encoder.encode_next(&pos, m);
+            pos.play_unchecked(m);
+        }
+        assert_eq!(replayed.moves, encoder.finish());
     }
 
     #[test]
