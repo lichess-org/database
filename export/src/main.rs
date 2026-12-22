@@ -5,7 +5,7 @@ use arrow::{array::AsArray as _, datatypes::UInt32Type};
 use clap::Parser;
 use mongodb::bson::DateTime;
 
-// TODO: mod games;
+mod games;
 mod input;
 mod month;
 mod output;
@@ -15,7 +15,8 @@ mod players;
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 use crate::{
-    input::{Db, RawGame, UserId},
+    games::Games,
+    input::{Db, UserId},
     month::Month,
     output::{PlayerColumns, PlayerId},
     partition::PartitionKey,
@@ -96,7 +97,7 @@ fn main() -> anyhow::Result<()> {
     println!("exporting from {first_missing} until {until}");
 
     // TODO: Players
-    let players = args.load_players().context("failed to load --players")?;
+    let mut players = args.load_players().context("failed to load --players")?;
 
     // Database connection
     let db = Db::connect(&args.db)?;
@@ -110,12 +111,14 @@ fn main() -> anyhow::Result<()> {
     println!("scanning games created from {scan_from} until {scan_until}");
 
     // Scan games
+    let mut games = Games::new(args.out.clone());
     let mut scanned = 0;
     for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = batch?;
-        process_batch(&batch);
         scanned += batch.len();
+        games.push_batch(batch, &mut players)?;
     }
+    games.finish(scan_until, &mut players)?;
     println!("scanned {scanned} games");
 
     // Commit players
@@ -131,5 +134,3 @@ fn main() -> anyhow::Result<()> {
 
     Ok(())
 }
-
-fn process_batch(_batch: &[RawGame]) {}

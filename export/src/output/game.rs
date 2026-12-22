@@ -80,30 +80,30 @@ impl Termination {
 
 pub enum Issue {}
 
-pub struct BorrowedGame<'a> {
-    id: GameId,
-    variant: LilaVariant,
-    speed: Speed,
-    arena_id: Option<&'a str>,
-    swiss_id: Option<&'a str>,
-    player_id: ByColor<PlayerId>,
-    bot: ByColor<bool>,
-    rating: ByColor<i16>,
-    rating_diff: ByColor<i16>,
-    result: GameResult,
-    termination: Termination,
-    start: DateTime,
-    last_move: DateTime,
-    clock_initial: Option<u32>,
-    clock_increment: Option<u16>,
-    berserk: ByColor<bool>,
-    fen: Option<&'a str>,
-    plies: u16,
-    draw_offers: &'a [u16],
-    issues: &'a [Issue],
-    moves: &'a [u8],
-    eval_cp: &'a [Option<i32>],
-    eval_mate: &'a [Option<i32>],
+pub struct Game {
+    pub id: GameId,
+    pub variant: LilaVariant,
+    pub speed: Speed,
+    pub arena_id: Option<String>,
+    pub swiss_id: Option<String>,
+    pub player_id: ByColor<PlayerId>,
+    pub bot: ByColor<bool>,
+    pub rating: ByColor<i16>,
+    pub rating_diff: ByColor<i16>,
+    pub result: GameResult,
+    pub termination: Termination,
+    pub start: DateTime,
+    pub last_move: DateTime,
+    pub clock_initial: Option<u32>,
+    pub clock_increment: Option<u16>,
+    pub berserk: ByColor<bool>,
+    pub fen: Option<String>,
+    pub plies: u16,
+    pub draw_offers: Vec<u16>,
+    pub issues: Vec<Issue>,
+    pub moves: Vec<u8>,
+    pub eval_cp: Vec<Option<i32>>,
+    pub eval_mate: Vec<Option<i32>>,
 }
 
 pub struct GameColumns {
@@ -163,12 +163,12 @@ impl GameColumns {
         }
     }
 
-    pub fn push(&mut self, game: &BorrowedGame<'_>) {
+    pub fn push(&mut self, game: &Game) {
         self.id.append_value(game.id.as_str());
         self.variant.append_value(game.variant.as_str());
         self.speed.append_value(game.speed.as_str());
-        self.arena_id.append_option(game.arena_id);
-        self.swiss_id.append_option(game.swiss_id);
+        self.arena_id.append_option(game.arena_id.as_deref());
+        self.swiss_id.append_option(game.swiss_id.as_deref());
         for (id_column, id) in self.player_id.as_mut().zip(game.player_id) {
             id_column.append_value(u32::from(id));
         }
@@ -190,11 +190,11 @@ impl GameColumns {
         for (berserk_column, berserk) in self.berserk.as_mut().zip(game.berserk) {
             berserk_column.append_value(berserk);
         }
-        self.fen.append_option(game.fen);
+        self.fen.append_option(game.fen.as_deref());
         self.plies.append_value(game.plies);
         todo!("draw_offers");
         todo!("issues");
-        self.moves.append_value(game.moves);
+        self.moves.append_value(&game.moves);
         todo!("eval_cp");
         todo!("eval_mate");
         todo!("clocks");
