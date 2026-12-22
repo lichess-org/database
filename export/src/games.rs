@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, hash_map::Entry},
+    collections::{HashMap, HashSet, hash_map::Entry},
     fmt,
     fs::{self, File},
     io, iter,
@@ -166,14 +166,15 @@ impl Games {
     }
 
     fn close_month(&mut self, month: Month) -> anyhow::Result<()> {
-        for key in PartitionKey::all_of(month) {
-            if let Some(partition) = self.partitions.remove(&key) {
-                partition
-                    .close()
-                    .with_context(|| format!("failed to close partition {key}"))?;
-            }
+        let mut written = HashSet::new();
+        for (key, partition) in self.partitions.extract_if(|key, _| key.month == month) {
+            partition
+                .close()
+                .with_context(|| format!("failed to close partition {key}"))?;
+            written.insert(key.dir(Path::new("")));
         }
-        Ok(())
+        remove_stale_partitions(&self.out, month, &written)
+            .with_context(|| format!("failed to remove stale partitions of {month}"))
     }
 }
 
@@ -344,23 +345,47 @@ pub struct PartitionKey {
 }
 
 impl PartitionKey {
-    fn all_of(month: Month) -> impl Iterator<Item = PartitionKey> {
-        LilaVariant::ALL.into_iter().flat_map(move |variant| {
-            Speed::ALL.into_iter().map(move |speed| PartitionKey {
-                month,
-                variant,
-                speed,
-            })
-        })
-    }
-
     fn dir(self, out: &Path) -> PathBuf {
         out.join("games")
             .join(self.variant.as_str())
             .join(self.speed.as_str())
-            .join(format!("year={:04}", self.month.year()))
-            .join(format!("month={:02}", self.month.month_of_year()))
+            .join(month_path(self.month))
     }
+}
+
+fn month_path(month: Month) -> PathBuf {
+    Path::new(&format!("year={:04}", month.year()))
+        .join(format!("month={:02}", month.month_of_year()))
+}
+
+fn remove_stale_partitions(out: &Path, month: Month, written: &HashSet<PathBuf>) -> io::Result<()> {
+    let variants = match fs::read_dir(out.join("games")) {
+        Ok(variants) => variants,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    for variant in variants {
+        let variant = variant?;
+        if !variant.file_type()?.is_dir() {
+            continue;
+        }
+        for speed in fs::read_dir(variant.path())? {
+            let speed = speed?;
+            if !speed.file_type()?.is_dir() {
+                continue;
+            }
+            let relative = Path::new("games")
+                .join(variant.file_name())
+                .join(speed.file_name())
+                .join(month_path(month));
+            let dir = out.join(&relative);
+            if !written.contains(&relative) && dir.try_exists()? {
+                fs::remove_dir_all(&dir)?;
+                File::open(dir.parent().expect("year directory"))?.sync_all()?;
+            }
+        }
+    }
+    Ok(())
 }
 
 impl fmt::Display for PartitionKey {
@@ -472,6 +497,38 @@ impl Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_remove_stale_partitions() {
+        let out = std::env::temp_dir().join(format!("export-test-{}", std::process::id()));
+        let month: Month = "2026-11".parse().unwrap();
+        let partition = |variant: LilaVariant, speed: Speed, month: Month| PartitionKey {
+            month,
+            variant,
+            speed,
+        };
+        let written = partition(LilaVariant::Standard, Speed::Blitz, month);
+        let stale = partition(LilaVariant::Standard, Speed::Bullet, month);
+        let stale_variant = partition(LilaVariant::Atomic, Speed::Blitz, month);
+        let other_month = partition(LilaVariant::Standard, Speed::Bullet, month.prev().unwrap());
+        for key in [written, stale, stale_variant, other_month] {
+            fs::create_dir_all(key.dir(&out)).unwrap();
+            File::create(key.dir(&out).join("part-0000.parquet")).unwrap();
+        }
+        fs::create_dir_all(out.join("games").join("standard")).unwrap();
+        File::create(out.join("games").join("stray")).unwrap();
+
+        remove_stale_partitions(&out, month, &HashSet::from([written.dir(Path::new(""))])).unwrap();
+
+        assert!(written.dir(&out).exists());
+        assert!(!stale.dir(&out).exists());
+        assert!(stale.dir(&out).parent().unwrap().exists());
+        assert!(!stale_variant.dir(&out).exists());
+        assert!(other_month.dir(&out).exists());
+
+        fs::remove_dir_all(&out).unwrap();
+        remove_stale_partitions(&out, month, &HashSet::new()).unwrap();
+    }
 
     #[test]
     fn test_exported_fen() {
