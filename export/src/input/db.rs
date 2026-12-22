@@ -20,10 +20,25 @@ impl Db {
                 .unwrap_or_else(|| client.database("lichess")),
         })
     }
+}
 
-    pub fn users(
+pub trait Source {
+    fn users(&self) -> anyhow::Result<impl Iterator<Item = anyhow::Result<(UserId, UserInfo)>>>;
+
+    fn rated_games(
         &self,
-    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<(UserId, UserInfo)>>> {
+        from: DateTime,
+        until: DateTime,
+        batch_size: usize,
+    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<Vec<RawGame>>>>;
+
+    fn games_by_ids(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawGame>>;
+
+    fn analyses(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawAnalysis>>;
+}
+
+impl Source for Db {
+    fn users(&self) -> anyhow::Result<impl Iterator<Item = anyhow::Result<(UserId, UserInfo)>>> {
         Ok(self
             .db
             .collection::<RawDocumentBuf>("user4")
@@ -37,12 +52,12 @@ impl Db {
             }))
     }
 
-    pub fn rated_games(
+    fn rated_games(
         &self,
         from: DateTime,
         until: DateTime,
         batch_size: usize,
-    ) -> anyhow::Result<GameBatches> {
+    ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<Vec<RawGame>>>> {
         let cursor = self
             .db
             .collection::<RawDocumentBuf>("game5")
@@ -54,7 +69,7 @@ impl Db {
         Ok(GameBatches { cursor, batch_size })
     }
 
-    pub fn games_by_ids(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawGame>> {
+    fn games_by_ids(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawGame>> {
         let batch_size = u32::try_from(ids.len())?.max(1);
         let ids: Vec<&str> = ids.iter().map(GameId::as_str).collect();
         self.db
@@ -67,7 +82,7 @@ impl Db {
             .collect()
     }
 
-    pub fn analyses(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawAnalysis>> {
+    fn analyses(&self, ids: &[GameId]) -> anyhow::Result<Vec<RawAnalysis>> {
         let batch_size = u32::try_from(ids.len())?.max(1);
         let ids: Vec<&str> = ids.iter().map(GameId::as_str).collect();
         self.db
@@ -95,7 +110,7 @@ fn deserialize<T: DeserializeOwned>(
     })
 }
 
-pub struct GameBatches {
+struct GameBatches {
     cursor: Cursor<RawDocumentBuf>,
     batch_size: usize,
 }

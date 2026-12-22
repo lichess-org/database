@@ -496,11 +496,309 @@ impl Target {
 
 #[cfg(test)]
 mod tests {
+    use shakmaty::{CastlingMode, Move, Position as _};
+    use tempfile::TempDir;
+
     use super::*;
+    use crate::{
+        input::Eval,
+        output::Issue,
+        testing::{Pgn, fixtures},
+    };
+
+    struct NotInPgn {
+        id: &'static str,
+        last_move: &'static str,
+        berserk: [bool; 2],
+        draw_offers: Option<&'static [u16]>,
+        initial_eval: Option<Eval>,
+        final_clock: Option<i32>,
+        issues: &'static [Issue],
+    }
+
+    const NOT_IN_PGN: &[NotInPgn] = &[
+        NotInPgn {
+            id: "1wKQzy0d",
+            last_move: "2017-04-15T00:15:23Z",
+            berserk: [false, false],
+            draw_offers: None,
+            initial_eval: None,
+            final_clock: None,
+            issues: &[],
+        },
+        NotInPgn {
+            id: "61GB107o",
+            last_move: "2026-10-15T00:08:09Z",
+            berserk: [false, false],
+            draw_offers: Some(&[104]),
+            initial_eval: None,
+            final_clock: Some(3),
+            issues: &[],
+        },
+        NotInPgn {
+            id: "6JFrdaxt",
+            last_move: "2026-10-15T06:25:31Z",
+            berserk: [false, false],
+            draw_offers: Some(&[115, 122]),
+            initial_eval: None,
+            final_clock: None,
+            issues: &[],
+        },
+        NotInPgn {
+            id: "IJrMTgML",
+            last_move: "2017-04-15T00:04:26Z",
+            berserk: [false, true],
+            draw_offers: None,
+            initial_eval: None,
+            final_clock: None,
+            issues: &[],
+        },
+        NotInPgn {
+            id: "iHTBc3OM",
+            last_move: "2026-10-15T00:06:08Z",
+            berserk: [false, false],
+            draw_offers: Some(&[]),
+            initial_eval: Some(Eval {
+                cp: Some(19),
+                mate: None,
+            }),
+            final_clock: Some(1),
+            issues: &[],
+        },
+        NotInPgn {
+            id: "miHiLX7i",
+            last_move: "2017-05-15T00:25:02Z",
+            berserk: [false, false],
+            draw_offers: None,
+            initial_eval: None,
+            final_clock: None,
+            issues: &[],
+        },
+        NotInPgn {
+            id: "oWNtVTrS",
+            last_move: "2017-04-15T00:14:29Z",
+            berserk: [false, false],
+            draw_offers: None,
+            initial_eval: None,
+            final_clock: Some(1),
+            issues: &[],
+        },
+        NotInPgn {
+            id: "q3wZQEBT",
+            last_move: "2026-10-31T18:53:29Z",
+            berserk: [false, false],
+            draw_offers: Some(&[]),
+            initial_eval: Some(Eval {
+                cp: Some(19),
+                mate: None,
+            }),
+            final_clock: None,
+            issues: &[],
+        },
+    ];
+
+    fn pgn_variant(variant: LilaVariant) -> &'static str {
+        match variant {
+            LilaVariant::Standard => "Standard",
+            LilaVariant::Chess960 => "Chess960",
+            LilaVariant::Crazyhouse => "Crazyhouse",
+            LilaVariant::Antichess => "Antichess",
+            LilaVariant::RacingKings => "Racing Kings",
+            other => panic!("no fixture for {other:?}"),
+        }
+    }
+
+    fn rfc3339(date_time: DateTime) -> String {
+        date_time.try_to_rfc3339_string().unwrap()
+    }
+
+    #[test]
+    fn test_convert_like_pgn_exports() {
+        let fixtures = fixtures();
+        assert_eq!(
+            fixtures
+                .iter()
+                .map(|(id, _, _)| id.as_str())
+                .collect::<Vec<_>>(),
+            NOT_IN_PGN.iter().map(|game| game.id).collect::<Vec<_>>(),
+            "every fixture needs its NOT_IN_PGN entry, in order"
+        );
+        for ((_, raw, pgn), expected) in fixtures.into_iter().zip(NOT_IN_PGN) {
+            check_like_pgn_export(raw, &pgn, expected);
+        }
+    }
+
+    fn check_like_pgn_export(raw: RawGame, pgn: &Pgn, expected: &NotInPgn) {
+        let id = expected.id;
+        let month = Month::from_date_time(raw.last_move).unwrap();
+        let mut players = Players::load(Path::new(""), PlayersFingerprint::default()).unwrap();
+        let game = convert(raw, month, &mut players).unwrap().unwrap();
+
+        assert!(
+            pgn.tag("Site").unwrap().ends_with(&format!("/{id}")),
+            "{id}"
+        );
+        assert_eq!(game.id.as_str(), id);
+        assert_eq!(
+            pgn_variant(game.variant),
+            pgn.tag("Variant").unwrap_or("Standard"),
+            "{id} variant"
+        );
+        assert_eq!(
+            game.result.to_string(),
+            pgn.tag("Result").unwrap(),
+            "{id} result"
+        );
+        assert_eq!(
+            game.termination.as_str(),
+            pgn.tag("Termination").unwrap(),
+            "{id} termination"
+        );
+        assert_eq!(
+            rfc3339(game.start),
+            format!(
+                "{}T{}Z",
+                pgn.tag("UTCDate").unwrap().replace('.', "-"),
+                pgn.tag("UTCTime").unwrap()
+            ),
+            "{id} start"
+        );
+        for (color, name) in [(Color::White, "White"), (Color::Black, "Black")] {
+            assert_eq!(
+                game.rating
+                    .get(color)
+                    .map(|rating| rating.to_string())
+                    .as_deref(),
+                pgn.tag(&format!("{name}Elo")),
+                "{id} {name} rating"
+            );
+            assert_eq!(
+                game.rating_diff
+                    .get(color)
+                    .map(|diff| format!("{diff:+}"))
+                    .as_deref(),
+                pgn.tag(&format!("{name}RatingDiff")),
+                "{id} {name} rating diff"
+            );
+        }
+        assert_eq!(
+            game.clock.map_or("-".to_owned(), |clock| format!(
+                "{}+{}",
+                clock.limit_seconds, clock.increment_seconds
+            )),
+            pgn.tag("TimeControl").unwrap(),
+            "{id} clock"
+        );
+        let event = pgn.tag("Event").unwrap();
+        assert_eq!(
+            game.arena_id.as_deref(),
+            event.split_once("/tournament/").map(|(_, arena)| arena),
+            "{id} arena"
+        );
+        assert_eq!(
+            game.swiss_id.as_deref(),
+            event.split_once("/swiss/").map(|(_, swiss)| swiss),
+            "{id} swiss"
+        );
+
+        let initial = match pgn.tag("FEN") {
+            Some(fen) => VariantPosition::from_setup(
+                game.variant.into(),
+                fen.parse::<Fen>().unwrap().into_setup(),
+                CastlingMode::Chess960,
+            )
+            .unwrap(),
+            None => VariantPosition::new(game.variant.into()),
+        };
+        assert_eq!(
+            game.fen
+                .clone()
+                .unwrap_or_else(|| Fen::default().to_string()),
+            Fen::from_position(&initial, EnPassantMode::Legal).to_string(),
+            "{id} fen"
+        );
+        assert_eq!(usize::from(game.plies), pgn.sans.len(), "{id} plies");
+        let mut pos = initial.clone();
+        let moves: Vec<Move> = pgn
+            .sans
+            .iter()
+            .map(|san| {
+                let m = san.to_move(&pos).unwrap();
+                pos.play_unchecked(m);
+                m
+            })
+            .collect();
+        assert!(
+            replay::replay(initial.clone(), &moves, game.result).moves == game.moves,
+            "{id} moves"
+        );
+
+        match &game.clocks {
+            None => assert!(pgn.clocks.iter().all(Option::is_none), "{id} clocks"),
+            Some(clocks) => {
+                let clock = game.clock.unwrap();
+                let mut previous = ByColor::new_with(|_| clock.limit_seconds as i32);
+                let mut turn = initial.turn();
+                for (ply, &pgn_clock) in pgn.clocks.iter().enumerate() {
+                    let pgn_clock = pgn_clock.unwrap();
+                    assert_eq!(
+                        clocks[ply],
+                        Some(previous.get(turn) - pgn_clock + i32::from(clock.increment_seconds)),
+                        "{id} clock of ply {}",
+                        ply + 1
+                    );
+                    *previous.get_mut(turn) = pgn_clock;
+                    turn = !turn;
+                }
+                assert_eq!(clocks.len(), pgn.clocks.len() + 1, "{id} clocks");
+                assert_eq!(
+                    clocks.last().copied().flatten(),
+                    expected.final_clock,
+                    "{id} final clock"
+                );
+            }
+        }
+
+        match (&game.eval_cp, &game.eval_mate) {
+            (None, None) => assert!(pgn.evals.iter().all(Option::is_none), "{id} evals"),
+            (Some(cp), Some(mate)) => {
+                let evals: Vec<Option<Eval>> = cp
+                    .iter()
+                    .zip(mate)
+                    .map(|(&cp, &mate)| {
+                        (cp.is_some() || mate.is_some()).then_some(Eval { cp, mate })
+                    })
+                    .collect();
+                assert_eq!(evals[0], expected.initial_eval, "{id} initial eval");
+                assert_eq!(evals[1..], pgn.evals, "{id} evals");
+            }
+            _ => panic!("{id}: eval_cp and eval_mate not both set"),
+        }
+
+        assert_eq!(
+            rfc3339(game.last_move),
+            expected.last_move,
+            "{id} last move"
+        );
+        assert_eq!(
+            [game.berserk.white, game.berserk.black],
+            expected.berserk,
+            "{id} berserk"
+        );
+        assert_eq!(
+            game.draw_offers
+                .as_ref()
+                .map(|plies| plies.iter().map(|ply| ply.0).collect::<Vec<_>>()),
+            expected.draw_offers.map(<[u16]>::to_vec),
+            "{id} draw offers"
+        );
+        assert_eq!(game.issues, expected.issues, "{id} issues");
+    }
 
     #[test]
     fn test_remove_stale_partitions() {
-        let out = std::env::temp_dir().join(format!("export-test-{}", std::process::id()));
+        let dir = TempDir::new().unwrap();
+        let out = dir.path();
         let month: Month = "2026-11".parse().unwrap();
         let partition = |variant: LilaVariant, speed: Speed, month: Month| PartitionKey {
             month,
@@ -512,22 +810,21 @@ mod tests {
         let stale_variant = partition(LilaVariant::Atomic, Speed::Blitz, month);
         let other_month = partition(LilaVariant::Standard, Speed::Bullet, month.prev().unwrap());
         for key in [written, stale, stale_variant, other_month] {
-            fs::create_dir_all(key.dir(&out)).unwrap();
-            File::create(key.dir(&out).join("part-0000.parquet")).unwrap();
+            fs::create_dir_all(key.dir(out)).unwrap();
+            File::create(key.dir(out).join("part-0000.parquet")).unwrap();
         }
         fs::create_dir_all(out.join("games").join("standard")).unwrap();
         File::create(out.join("games").join("stray")).unwrap();
 
-        remove_stale_partitions(&out, month, &HashSet::from([written.dir(Path::new(""))])).unwrap();
+        remove_stale_partitions(out, month, &HashSet::from([written.dir(Path::new(""))])).unwrap();
 
-        assert!(written.dir(&out).exists());
-        assert!(!stale.dir(&out).exists());
-        assert!(stale.dir(&out).parent().unwrap().exists());
-        assert!(!stale_variant.dir(&out).exists());
-        assert!(other_month.dir(&out).exists());
+        assert!(written.dir(out).exists());
+        assert!(!stale.dir(out).exists());
+        assert!(stale.dir(out).parent().unwrap().exists());
+        assert!(!stale_variant.dir(out).exists());
+        assert!(other_month.dir(out).exists());
 
-        fs::remove_dir_all(&out).unwrap();
-        remove_stale_partitions(&out, month, &HashSet::new()).unwrap();
+        remove_stale_partitions(&out.join("missing"), month, &HashSet::new()).unwrap();
     }
 
     #[test]

@@ -17,4 +17,8 @@ shakmaty = { version = "0.30", features = ["serde", "variant"] }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [dev-dependencies]
+bson = { version = "3", features = ["serde_json-1", "jiff-0_2"] }
 bytes = "1"
+pgn-reader = "0.29"
+serde_json = "1"
+tempfile = "3.27.0"

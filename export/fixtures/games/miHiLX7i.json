@@ -1,0 +1,61 @@
+{
+  "game": {
+    "_id": "miHiLX7i",
+    "us": [
+      "andos_89",
+      "kamejnaepolr"
+    ],
+    "p0": {
+      "e": 1663,
+      "d": -10
+    },
+    "p1": {
+      "e": 1662,
+      "p": true,
+      "d": 143
+    },
+    "s": 60,
+    "t": 60,
+    "c": {
+      "$binary": {
+        "base64": "CAgAO4sAIqAAAAAA",
+        "subType": "00"
+      }
+    },
+    "cw": {
+      "$binary": {
+        "base64": "d/H8XtGhXofrJv9biigvGsSY6oTyS0sZ9GuBpobx9KJt5GlL7FKge32yzoA=",
+        "subType": "00"
+      }
+    },
+    "cb": {
+      "$binary": {
+        "base64": "d7EoVPAWoivXgXtSOjLQqOXocTqXp8eG4qPLYXWdIP6x903MulAA",
+        "subType": "00"
+      }
+    },
+    "v": 9,
+    "ca": {
+      "$date": "2017-05-15T00:11:57.982Z"
+    },
+    "ua": {
+      "$date": "2017-05-15T00:25:02.841Z"
+    },
+    "if": "8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1",
+    "pg": {
+      "$binary": {
+        "base64": "ciBjoGsgTGBboEmgUYBRpEmkSURbgGiETIRMRHRg4oAFTGRMZHRgSiBkYHOAdCBLIEdAZIRtIE5gRUBKoGQkTWBXQEwgVkBFIFsgTmBUIEYgV0BPYFVAQ6BcQFKAakBOYG9AbmBXQF6gX0BsoF0gTmBXQFekVSBHMA==",
+        "subType": "00"
+      }
+    },
+    "w": false,
+    "an": true
+  },
+  "analysis": {
+    "_id": "miHiLX7i",
+    "data": "134;343,,Nxf2 Rxf2,dn;339;320;177,,Nd4 Rb6 Nec2 Bb2 Bh4 Bxd4 Nxa1 Nc3 Bd8 Rb8 Kg5 Rxd8 Qh4 Rdb8,mB;212;20,,Bxb2,Bj;38;31;58;49;35;39;105;-61,,Rxf1 Kb3 Rxc2 Kxc2 Qf3 Nb2 Qe3 Nc4 Rxb1 Kxb1 Qe2 Nb6 Kg4 Na4,gf;0,,Nde3,du;0;0;-196,,Qh8 Kb3 Qd4 Nc4 Rg5 Kb4 Re5 Ka5 Qxc4 Kb6 Qf7 Nf2 Qe7 Be4,h?;-232;-767,,Qa8,h4;-664;-887,,Re7 Nde3 Qc6 Kb4 Ra7 Rb6 Qd5 Bb3 Qh5 Rb5 Qg6 Rb7 Qa6 Bc2,K0;-661;-2146,,Qd5 Nde3,hJ;-1925;,-17,Qh1 Rb6,4h;,-17;,-16;,-16;-5171;-2950;,-9,Qd3 Kc5,Ot;,-9;,-8;,-7;,-7;,-6;,-6;,-5;,-5;,-4;,-4;,-3;,-3;,-2;,-2;,-3,Rd8 Qxc3 Ka8#,57;,-3;,-4,Rb8 Qf3 Rd8 Qxc3 Ka8#,X5;,-4;,-3;,-3;,-4,Kb7 Kb4 Bc8 Kxc3 Ka8#,WX;,-3;,-4,Kb7 Ke5 Bc8 Kd6 Ka8#,WX;,-2;,-1;,-1",
+    "date": {
+      "$date": "2017-05-15T00:25:51.639Z"
+    }
+  }
+}

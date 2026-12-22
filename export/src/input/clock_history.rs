@@ -146,7 +146,10 @@ impl BitReader<'_> {
 
 #[cfg(test)]
 mod tests {
+    use shakmaty::{ByColor, Color};
+
     use super::*;
+    use crate::testing::fixtures;
 
     struct BitWriter {
         bytes: Vec<u8>,
@@ -296,5 +299,47 @@ mod tests {
         assert_eq!(Centis(6003).round_seconds(), 60);
         assert_eq!(Centis(-50).round_seconds(), 0);
         assert_eq!(Centis(-51).round_seconds(), -1);
+    }
+
+    #[test]
+    fn test_like_pgn_exports() {
+        for (id, raw, pgn) in fixtures() {
+            let (Some(clock), Some(white), Some(black)) = (
+                raw.clock,
+                &raw.white_clock_history,
+                &raw.black_clock_history,
+            ) else {
+                assert!(pgn.clocks.iter().all(Option::is_none), "{id}");
+                continue;
+            };
+            let mut expected = ByColor::<Vec<i32>>::default();
+            let turn = |ply: usize| {
+                Color::from_white((usize::from(raw.start_ply.0) + ply).is_multiple_of(2))
+            };
+            for (ply, pgn_clock) in pgn.clocks.iter().enumerate() {
+                expected.get_mut(turn(ply)).push(pgn_clock.unwrap());
+            }
+            let to_move = turn(pgn.clocks.len());
+            let flagged = pgn.tag("Termination") == Some("Time forfeit");
+
+            for (color, history) in [(Color::White, white), (Color::Black, black)] {
+                let decoded: Vec<i32> = history
+                    .decode(clock.limit(), flagged && color == to_move)
+                    .unwrap()
+                    .into_iter()
+                    .map(Centis::round_seconds)
+                    .collect();
+                let (moves, final_turn) =
+                    decoded.split_at(expected.get(color).len().min(decoded.len()));
+                assert_eq!(moves, expected.get(color), "{id} {color}");
+                if color != to_move {
+                    assert!(final_turn.is_empty(), "{id} {color}");
+                } else if flagged {
+                    assert_eq!(final_turn, [0], "{id} {color}");
+                } else {
+                    assert!(final_turn.len() <= 1, "{id} {color}");
+                }
+            }
+        }
     }
 }

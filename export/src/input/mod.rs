@@ -14,7 +14,7 @@ pub use analysis::{Analysis, Eval, RawAnalysis};
 pub use binary_pgn_moves::BinaryPgnMoves;
 pub use clock::{Clock, Speed};
 pub use clock_history::{Centis, ClockHistory};
-pub use db::Db;
+pub use db::{Db, Source};
 pub use draw_offers::DrawOffers;
 pub use game::{LilaStatus, LilaVariant, Moves, Ply, RawGame};
 pub use game_id::GameId;

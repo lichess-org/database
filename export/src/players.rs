@@ -196,6 +196,8 @@ impl Players {
 
 #[cfg(test)]
 mod tests {
+    use tempfile::TempDir;
+
     use super::*;
 
     fn info(name: Option<&str>, title: Option<&str>, bot: bool) -> UserInfo {
@@ -238,5 +240,136 @@ mod tests {
             players.users[&UserId::from("renamed")],
             info(Some("RENAMED"), Some("FM"), false)
         );
+    }
+
+    fn players(user_ids: &[&str]) -> Players {
+        let mut players = Players::new();
+        for &user_id in user_ids {
+            players.assign_id(&UserId::from(user_id));
+        }
+        players
+    }
+
+    fn exported(players: &Players) -> Vec<(u32, String, Option<String>, bool)> {
+        players
+            .export()
+            .map(|p| (p.id.0, p.name.to_owned(), p.title.map(Into::into), p.bot))
+            .collect()
+    }
+
+    fn load_error(out: &Path, fingerprint: PlayersFingerprint) -> String {
+        match Players::load(out, fingerprint) {
+            Ok(_) => panic!("expected load to fail"),
+            Err(err) => format!("{err:#}"),
+        }
+    }
+
+    #[test]
+    fn test_commit_and_load() {
+        let dir = TempDir::new().unwrap();
+        let mut players = players(&["maia1", "plain", "drnykterstein", "deletedbot"]);
+        players
+            .merge_users([
+                Ok((
+                    UserId::from("drnykterstein"),
+                    info(Some("DrNykterstein"), Some("GM"), false),
+                )),
+                Ok((UserId::from("maia1"), info(Some("maia1"), None, true))),
+                Ok((UserId::from("deletedbot"), info(None, None, true))),
+            ])
+            .unwrap();
+        players.commit(dir.path()).unwrap();
+
+        let mut loaded = Players::load(dir.path(), players.fingerprint()).unwrap();
+        assert_eq!(loaded.fingerprint(), players.fingerprint());
+        assert_eq!(
+            exported(&loaded),
+            [
+                (0, "maia1".to_owned(), None, true),
+                (1, "plain".to_owned(), None, false),
+                (2, "DrNykterstein".to_owned(), Some("GM".to_owned()), false),
+                (3, "deletedbot".to_owned(), None, true),
+            ]
+        );
+        assert_eq!(exported(&loaded), exported(&players));
+
+        assert_eq!(
+            loaded.assign_id(&UserId::from("drnykterstein")),
+            PlayerId(2)
+        );
+        assert_eq!(loaded.assign_id(&UserId::from("new")), PlayerId(4));
+    }
+
+    #[test]
+    fn test_load_nothing() {
+        let dir = TempDir::new().unwrap();
+        let loaded = Players::load(dir.path(), PlayersFingerprint::default()).unwrap();
+        assert_eq!(loaded.fingerprint(), Players::new().fingerprint());
+    }
+
+    #[test]
+    fn test_load_after_crash() {
+        let dir = TempDir::new().unwrap();
+        let mut players = players(&["alice", "bob"]);
+        let fingerprint = players.fingerprint();
+        players.assign_id(&UserId::from("carol"));
+        players.commit(dir.path()).unwrap();
+
+        let mut loaded = Players::load(dir.path(), fingerprint).unwrap();
+        assert_eq!(loaded.fingerprint(), fingerprint);
+        assert_eq!(loaded.assign_id(&UserId::from("dave")), PlayerId(2));
+    }
+
+    #[test]
+    fn test_load_mismatch() {
+        let dir = TempDir::new().unwrap();
+        players(&["alice", "bob"]).commit(dir.path()).unwrap();
+
+        for other in [&["alice", "eve"], &["bob", "alice"]] {
+            assert!(
+                load_error(dir.path(), players(other).fingerprint()).contains("checksum mismatch")
+            );
+        }
+        assert!(
+            load_error(
+                dir.path(),
+                players(&["alice", "bob", "carol"]).fingerprint()
+            )
+            .contains("expected 3 players, found only 2")
+        );
+    }
+
+    #[test]
+    fn test_load_inconsistent_ids() {
+        let dir = TempDir::new().unwrap();
+        let write = |rows: &[(u32, &str)]| {
+            let mut columns: PlayerColumns = rows
+                .iter()
+                .map(|&(id, name)| BorrowedPlayer {
+                    id: PlayerId(id),
+                    name,
+                    title: None,
+                    bot: false,
+                })
+                .collect();
+            let mut writer = ArrowWriter::try_new(
+                File::create(dir.path().join("players.parquet")).unwrap(),
+                PlayerColumns::schema(),
+                None,
+            )
+            .unwrap();
+            writer.write(&columns.take_record_batch()).unwrap();
+            writer.close().unwrap();
+        };
+        let fingerprint = PlayersFingerprint {
+            len: 2,
+            checksum: 0,
+        };
+
+        write(&[(0, "Alice"), (1, "alice")]);
+        assert!(load_error(dir.path(), fingerprint).contains("inconsistent player id 1 for alice"));
+
+        write(&[(1, "alice"), (0, "bob")]);
+        assert!(load_error(dir.path(), fingerprint).contains("inconsistent player id 1 for alice"));
     }
 }
