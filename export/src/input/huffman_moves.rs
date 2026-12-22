@@ -3,7 +3,7 @@ use std::{cmp::Reverse, sync::LazyLock};
 use anyhow::{Context as _, ensure};
 use mongodb::bson::Binary;
 use serde::Deserialize;
-use shakmaty::{Bitboard, Chess, Color, Move, Position, Role, attacks};
+use shakmaty::{Bitboard, ByRole, Chess, Color, Move, Position, Role, attacks};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(from = "Binary")]
@@ -126,7 +126,7 @@ fn nth_largest(scores: &[i32], n: usize) -> i32 {
 }
 
 #[inline]
-fn score(turn: Color, their_pawns: Bitboard, psqt: &[[i8; 64]; 6], m: Move) -> i32 {
+fn score(turn: Color, their_pawns: Bitboard, psqt: &ByRole<[i8; 64]>, m: Move) -> i32 {
     let (role, from, to, capture, promotion) = match m {
         Move::Normal {
             role,
@@ -140,7 +140,7 @@ fn score(turn: Color, their_pawns: Bitboard, psqt: &[[i8; 64]; 6], m: Move) -> i
         Move::Put { .. } => unreachable!("drop in standard chess"),
     };
     let defending_pawns = attacks::pawn_attacks(turn, to) & their_pawns;
-    let values = &psqt[usize::from(role) - 1];
+    let values = psqt.get(role);
     let move_value = i32::from(values[usize::from(to)]) - i32::from(values[usize::from(from)]);
     (promotion.map_or(0, |p| role_index(p) << 26)
         + (u32::from(capture) << 25)
@@ -418,8 +418,8 @@ const CODES: [(u32, u8); 256] = [
 ];
 
 #[rustfmt::skip]
-const PSQT_BLACK: [[i8; 64]; 6] = [
-    [
+const PSQT_BLACK: ByRole<[i8; 64]> = ByRole {
+    pawn: [
           0,   0,   0,   0,   0,   0,   0,   0,
          50,  50,  50,  50,  50,  50,  50,  50,
          10,  10,  20,  30,  30,  20,  10,  10,
@@ -429,7 +429,7 @@ const PSQT_BLACK: [[i8; 64]; 6] = [
           5,  10,  10, -31, -31,  10,  10,   5,
           0,   0,   0,   0,   0,   0,   0,   0,
     ],
-    [
+    knight: [
         -50, -40, -30, -30, -30, -30, -40, -50,
         -40, -20,   0,   0,   0,   0, -20, -40,
         -30,   0,  10,  15,  15,  10,   0, -30,
@@ -439,7 +439,7 @@ const PSQT_BLACK: [[i8; 64]; 6] = [
         -40, -20,   0,   5,   5,   0, -20, -40,
         -50, -40, -30, -30, -30, -30, -40, -50,
     ],
-    [
+    bishop: [
         -20, -10, -10, -10, -10, -10, -10, -20,
         -10,   0,   0,   0,   0,   0,   0, -10,
         -10,   0,   5,  10,  10,   5,   0, -10,
@@ -449,7 +449,7 @@ const PSQT_BLACK: [[i8; 64]; 6] = [
         -10,   5,   0,   0,   0,   0,   5, -10,
         -20, -10, -10, -10, -10, -10, -10, -20,
     ],
-    [
+    rook: [
           0,   0,   0,   0,   0,   0,   0,   0,
           5,  10,  10,  10,  10,  10,  10,   5,
          -5,   0,   0,   0,   0,   0,   0,  -5,
@@ -459,7 +459,7 @@ const PSQT_BLACK: [[i8; 64]; 6] = [
          -5,   0,   0,   0,   0,   0,   0,  -5,
           0,   0,   0,   5,   5,   0,   0,   0,
     ],
-    [
+    queen: [
         -20, -10, -10,  -5,  -5, -10, -10, -20,
         -10,   0,   0,   0,   0,   0,   0, -10,
         -10,   0,   5,   5,   5,   5,   0, -10,
@@ -469,7 +469,7 @@ const PSQT_BLACK: [[i8; 64]; 6] = [
         -10,   0,   5,   0,   0,   0,   0, -10,
         -20, -10, -10,  -5,  -5, -10, -10, -20,
     ],
-    [
+    king: [
         -30, -40, -40, -50, -50, -40, -40, -30,
         -30, -40, -40, -50, -50, -40, -40, -30,
         -30, -40, -40, -50, -50, -40, -40, -30,
@@ -479,21 +479,26 @@ const PSQT_BLACK: [[i8; 64]; 6] = [
          20,  20,   0,   0,   0,   0,  20,  20,
           0,  30,  10,   0,   0,  10,  30,   0,
     ],
-];
+};
 
-const PSQT_WHITE: [[i8; 64]; 6] = {
-    let mut flipped = [[0; 64]; 6];
-    let mut role = 0;
-    while role < 6 {
-        let mut square = 0;
-        while square < 64 {
-            flipped[role][square] = PSQT_BLACK[role][square ^ 0x38];
-            square += 1;
-        }
-        role += 1;
+const PSQT_WHITE: ByRole<[i8; 64]> = ByRole {
+    pawn: flip_vertical(PSQT_BLACK.pawn),
+    knight: flip_vertical(PSQT_BLACK.knight),
+    bishop: flip_vertical(PSQT_BLACK.bishop),
+    rook: flip_vertical(PSQT_BLACK.rook),
+    queen: flip_vertical(PSQT_BLACK.queen),
+    king: flip_vertical(PSQT_BLACK.king),
+};
+
+const fn flip_vertical(table: [i8; 64]) -> [i8; 64] {
+    let mut flipped = [0; 64];
+    let mut square = 0;
+    while square < 64 {
+        flipped[square] = table[square ^ 0x38];
+        square += 1;
     }
     flipped
-};
+}
 
 #[cfg(test)]
 mod tests {
