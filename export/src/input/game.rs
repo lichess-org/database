@@ -102,6 +102,23 @@ impl LilaVariant {
     }
 }
 
+impl From<LilaVariant> for Variant {
+    fn from(variant: LilaVariant) -> Variant {
+        match variant {
+            LilaVariant::Standard | LilaVariant::Chess960 | LilaVariant::FromPosition => {
+                Variant::Chess
+            }
+            LilaVariant::KingOfTheHill => Variant::KingOfTheHill,
+            LilaVariant::ThreeCheck => Variant::ThreeCheck,
+            LilaVariant::Antichess => Variant::Antichess,
+            LilaVariant::Atomic => Variant::Atomic,
+            LilaVariant::Horde => Variant::Horde,
+            LilaVariant::RacingKings => Variant::RacingKings,
+            LilaVariant::Crazyhouse => Variant::Crazyhouse,
+        }
+    }
+}
+
 impl TryFrom<i32> for LilaVariant {
     type Error = anyhow::Error;
 
@@ -211,22 +228,10 @@ impl RawGame {
     }
 
     pub fn initial_position(&self) -> anyhow::Result<VariantPosition> {
-        let variant = match self.variant {
-            LilaVariant::Standard | LilaVariant::Chess960 | LilaVariant::FromPosition => {
-                Variant::Chess
-            }
-            LilaVariant::KingOfTheHill => Variant::KingOfTheHill,
-            LilaVariant::ThreeCheck => Variant::ThreeCheck,
-            LilaVariant::Antichess => Variant::Antichess,
-            LilaVariant::Atomic => Variant::Atomic,
-            LilaVariant::Horde => Variant::Horde,
-            LilaVariant::RacingKings => Variant::RacingKings,
-            LilaVariant::Crazyhouse => Variant::Crazyhouse,
-        };
         Ok(match &self.initial_fen {
-            None => VariantPosition::new(variant),
+            None => VariantPosition::new(self.variant.into()),
             Some(fen) => VariantPosition::from_setup(
-                variant,
+                self.variant.into(),
                 fen.clone().into_setup(),
                 CastlingMode::Chess960,
             )
