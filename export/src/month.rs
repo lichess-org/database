@@ -12,7 +12,7 @@ pub struct Month {
 
 impl Month {
     pub fn from_year_month(year: u32, month: u32) -> Option<Month> {
-        if month < 1 || month > 12 {
+        if !(1..=12).contains(&month) {
             return None;
         }
         Some(Month {
