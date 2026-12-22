@@ -86,11 +86,31 @@ impl Termination {
 }
 
 #[derive(Debug, Copy, Clone)]
-pub enum Issue {}
+pub enum Issue {
+    IllegalMove,
+    SelfPlay,
+    MovesAfterEnd,
+    ResultWrong,
+    ResultSuspect,
+    FenCastlingWrong,
+    RatingSuspect,
+    EvalWrong,
+    EvalSuspect,
+}
 
 impl Issue {
     pub fn as_str(self) -> &'static str {
-        match self {}
+        match self {
+            Issue::IllegalMove => "illegal_move",
+            Issue::SelfPlay => "self_play",
+            Issue::MovesAfterEnd => "moves_after_end",
+            Issue::ResultWrong => "result_wrong",
+            Issue::ResultSuspect => "result_suspect",
+            Issue::FenCastlingWrong => "fen_castling_wrong",
+            Issue::RatingSuspect => "rating_suspect",
+            Issue::EvalWrong => "eval_wrong",
+            Issue::EvalSuspect => "eval_suspect",
+        }
     }
 }
 

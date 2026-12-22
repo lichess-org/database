@@ -6,6 +6,7 @@ use mongodb::bson::DateTime;
 
 mod games;
 mod input;
+mod issues;
 mod month;
 mod output;
 mod players;

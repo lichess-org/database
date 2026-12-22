@@ -14,6 +14,7 @@ use shakmaty::ByColor;
 
 use crate::{
     input::{GameId, LilaStatus, LilaVariant, RawGame, Speed, Users},
+    issues,
     month::Month,
     output::{Game, GameColumns, GameResult, Termination},
     players::{Players, PlayersFingerprint},
@@ -237,6 +238,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         return Ok(None);
     };
     let fen = raw.normalized_fen()?.map(|fen| fen.to_string());
+    let issues = issues::detect(&raw, user_ids);
     let plies = raw
         .ply
         .0
@@ -258,7 +260,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         fen,
         plies,
         draw_offers: raw.draw_offers_by_color(),
-        issues: Vec::new(),
+        issues,
         moves: todo!("moves"),
         eval_cp: raw.analysed.then(|| todo!("eval_cp")),
         eval_mate: raw.analysed.then(|| todo!("eval_mate")),
