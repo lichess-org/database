@@ -10,5 +10,7 @@ clap = { version = "4", features = ["derive"] }
 jiff = "0.2"
 mongodb = { version = "3", features = ["sync", "bson-3"] }
 parquet = { version = "60", features = ["arrow"] }
+postcard = { version = "2.0.0-rc.5", features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 shakmaty = "0.30"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }

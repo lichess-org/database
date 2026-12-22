@@ -1,12 +1,10 @@
-use std::collections::HashMap;
-
 use anyhow::Context as _;
 use mongodb::{
     bson::{DateTime, Document, doc},
     sync::{Client, Cursor, Database},
 };
 
-use crate::input::{GameId, RawGame, RawUser, UserId, UserInfo};
+use crate::input::{GameId, RawGame, RawUser, Users};
 
 pub struct Db {
     db: Database,
@@ -22,8 +20,8 @@ impl Db {
         })
     }
 
-    pub fn users(&self) -> anyhow::Result<HashMap<UserId, UserInfo>> {
-        let mut users = HashMap::new();
+    pub fn users(&self) -> anyhow::Result<Users> {
+        let mut users = Users::new();
         for row in self
             .db
             .collection::<RawUser>("user4")

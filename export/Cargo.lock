@@ -888,8 +888,10 @@ dependencies = [
  "jiff",
  "mongodb",
  "parquet",
+ "postcard",
  "serde",
  "shakmaty",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -1891,6 +1893,22 @@ checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
 ]
+
+[[package]]
+name = "postcard"
+version = "2.0.0-rc.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9f502923f4af8dedc27a6f4ace11765b933918a82b862935702ee68a98db77e"
+dependencies = [
+ "postcard-core",
+ "serde_core",
+]
+
+[[package]]
+name = "postcard-core"
+version = "1.0.0-rc.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6857ed51e1054ebfa16acbfdd161102cfeffe6512e805f9f7112c54103dbed9d"
 
 [[package]]
 name = "potential_utf"
@@ -2992,6 +3010,12 @@ checksum = "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
 dependencies = [
  "tap",
 ]
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yoke"

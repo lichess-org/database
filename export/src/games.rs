@@ -2,20 +2,20 @@ use std::{
     collections::{HashMap, hash_map::Entry},
     fmt,
     fs::{self, File},
-    io::{self, BufRead as _, BufReader, BufWriter, Write as _},
-    iter, mem,
+    io, iter, mem,
     path::{Path, PathBuf},
 };
 
 use anyhow::Context as _;
 use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    input::{GameId, LilaStatus, LilaVariant, RawGame},
+    input::{GameId, LilaStatus, LilaVariant, RawGame, Users},
     month::Month,
     output::{Game, GameColumns, Speed},
-    players::Players,
+    players::{Players, PlayersFingerprint},
 };
 
 const MIN_ROUTE_THRESHOLD: usize = 100_000;
@@ -31,6 +31,7 @@ pub struct Games {
     max_start: DateTime,
     route_threshold: usize,
     partitions: HashMap<PartitionKey, Partition>,
+    from: Month,
     next_close: Month,
     until: Month,
 }
@@ -44,33 +45,49 @@ impl Games {
             max_start: DateTime::MIN,
             route_threshold: MIN_ROUTE_THRESHOLD,
             partitions: HashMap::new(),
+            from,
             next_close: from,
             until,
         }
     }
 
-    pub fn push_batch(&mut self, batch: Vec<RawGame>, players: &mut Players) -> anyhow::Result<()> {
+    pub fn push_batch(
+        &mut self,
+        batch: Vec<RawGame>,
+        players: &mut Players,
+        users: &Users,
+    ) -> anyhow::Result<()> {
         for game in batch {
             self.max_start = self.max_start.max(game.start);
             self.unordered.push(game);
         }
         if self.unordered.len() >= self.route_threshold {
-            self.route(self.max_start, players)?;
+            self.route(self.max_start, players, users)?;
             self.route_threshold = MIN_ROUTE_THRESHOLD.max(2 * self.unordered.len());
         }
         Ok(())
     }
 
-    pub fn finish(&mut self, scan_until: DateTime, players: &mut Players) -> anyhow::Result<()> {
-        self.route(scan_until, players)?;
-        players.commit(&self.out)?;
+    pub fn finish(
+        &mut self,
+        scan_until: DateTime,
+        players: &mut Players,
+        users: &Users,
+    ) -> anyhow::Result<()> {
+        self.route(scan_until, players, users)?;
+        players.commit(&self.out, users)?;
         for partition in self.partitions.values_mut() {
             partition.close()?;
         }
         Ok(())
     }
 
-    fn route(&mut self, watermark: DateTime, players: &mut Players) -> anyhow::Result<()> {
+    fn route(
+        &mut self,
+        watermark: DateTime,
+        players: &mut Players,
+        users: &Users,
+    ) -> anyhow::Result<()> {
         self.unordered
             .sort_unstable_by_key(|game| (game.last_move, game.id));
 
@@ -79,17 +96,22 @@ impl Games {
             if boundary.start() > watermark {
                 break;
             }
-            self.route_until(boundary.start(), players)?;
-            players.commit(&self.out)?;
+            self.route_until(boundary.start(), players, users)?;
+            players.commit(&self.out, users)?;
             self.close_month(self.next_close)?;
             self.next_close = boundary;
-            self.commit_unfinished()?;
+            self.commit_state(players)?;
         }
 
-        self.route_until(watermark, players)
+        self.route_until(watermark, players, users)
     }
 
-    fn route_until(&mut self, until: DateTime, players: &mut Players) -> anyhow::Result<()> {
+    fn route_until(
+        &mut self,
+        until: DateTime,
+        players: &mut Players,
+        users: &Users,
+    ) -> anyhow::Result<()> {
         let ready = self
             .unordered
             .partition_point(|game| game.last_move < until);
@@ -98,57 +120,74 @@ impl Games {
                 self.unfinished.push(raw.id);
                 continue;
             }
-            let Some(game) = convert(raw, players) else {
+            let Some(game) = convert(raw, players, users) else {
                 continue;
             };
             let key = PartitionKey::of(&game)?;
             let partition = match self.partitions.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
+                Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key, self.from)?),
             };
             partition.push(&game)?;
         }
         Ok(())
     }
 
-    fn commit_unfinished(&self) -> anyhow::Result<()> {
+    fn commit_state(&self, players: &Players) -> anyhow::Result<()> {
         let boundary = self.next_close.start();
+        let state = State {
+            players: players.fingerprint(),
+            unfinished: self
+                .unfinished
+                .iter()
+                .copied()
+                .chain(
+                    self.unordered
+                        .iter()
+                        .filter(|game| game.start < boundary)
+                        .map(|game| game.id),
+                )
+                .collect(),
+        };
+        let bytes = postcard::to_vec(&VersionedState::V1(state))?;
+
         let staging = self.out.join(".staging");
         fs::create_dir_all(&staging)?;
-        let staged = staging.join(unfinished_file_name(self.next_close));
+        let staged = staging.join(state_file_name(self.next_close));
+        let mut file = File::create(&staged)?;
+        io::Write::write_all(&mut file, &bytes)?;
+        file.sync_all()?;
 
-        let mut writer = BufWriter::new(File::create(&staged)?);
-        for id in self.unfinished.iter().chain(
-            self.unordered
-                .iter()
-                .filter(|game| game.start < boundary)
-                .map(|game| &game.id),
-        ) {
-            writeln!(writer, "{id}")?;
-        }
-        writer.into_inner()?.sync_all()?;
-
-        let dir = self.out.join(".unfinished");
+        let dir = self.out.join(".state");
         fs::create_dir_all(&dir)?;
-        fs::rename(&staged, dir.join(unfinished_file_name(self.next_close)))?;
+        fs::rename(&staged, dir.join(state_file_name(self.next_close)))?;
         File::open(&dir)?.sync_all()?;
         Ok(())
     }
 
     fn close_month(&mut self, month: Month) -> anyhow::Result<()> {
         for key in PartitionKey::all_of(month) {
-            let partition = match self.partitions.entry(key) {
-                Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
-            };
-            partition.close()?;
+            if let Some(partition) = self.partitions.get_mut(&key) {
+                partition.close()?;
+            }
         }
         Ok(())
     }
 }
 
-fn unfinished_file_name(month: Month) -> String {
-    format!("{month}.txt")
+#[derive(Default, Serialize, Deserialize)]
+pub struct State {
+    pub players: PlayersFingerprint,
+    pub unfinished: Vec<GameId>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum VersionedState {
+    V1(State),
+}
+
+fn state_file_name(month: Month) -> String {
+    format!("{month}.postcard")
 }
 
 fn first_month() -> Month {
@@ -159,15 +198,10 @@ pub fn first_missing(out: &Path, until: Month) -> anyhow::Result<Option<Month>> 
     let months = iter::successors(Some(first_month()), |month| month.next())
         .take_while(|&month| month <= until);
     for month in months {
-        for key in PartitionKey::all_of(month) {
-            if !key.exists(out)? {
-                return Ok(Some(month));
-            }
-        }
         let next = month.next().context("month overflow")?;
         if !out
-            .join(".unfinished")
-            .join(unfinished_file_name(next))
+            .join(".state")
+            .join(state_file_name(next))
             .try_exists()?
         {
             return Ok(Some(month));
@@ -176,23 +210,22 @@ pub fn first_missing(out: &Path, until: Month) -> anyhow::Result<Option<Month>> 
     Ok(None)
 }
 
-pub fn load_unfinished(out: &Path, month: Month) -> anyhow::Result<Vec<GameId>> {
-    let path = out.join(".unfinished").join(unfinished_file_name(month));
-    let file = match File::open(&path) {
-        Ok(file) => file,
+pub fn load_state(out: &Path, month: Month) -> anyhow::Result<State> {
+    let path = out.join(".state").join(state_file_name(month));
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
         Err(err) if err.kind() == io::ErrorKind::NotFound && month == first_month() => {
-            return Ok(Vec::new());
+            return Ok(State::default());
         }
-        Err(err) => return Err(err).with_context(|| format!("failed to open {}", path.display())),
+        Err(err) => return Err(err).with_context(|| format!("failed to read {}", path.display())),
     };
-    let mut ids = Vec::new();
-    for line in BufReader::new(file).lines() {
-        ids.push(line?.parse()?);
-    }
-    Ok(ids)
+    let (VersionedState::V1(state), rest) = postcard::take_from_bytes(&bytes)
+        .with_context(|| format!("failed to decode {}", path.display()))?;
+    anyhow::ensure!(rest.is_empty(), "trailing bytes in {}", path.display());
+    Ok(state)
 }
 
-fn convert(_raw: RawGame, _players: &mut Players) -> Option<Game> {
+fn convert(_raw: RawGame, _players: &mut Players, _users: &Users) -> Option<Game> {
     todo!()
 }
 
@@ -229,10 +262,6 @@ impl PartitionKey {
             .join(format!("year={:04}", self.month.year()))
             .join(format!("month={:02}", self.month.month_of_year()))
     }
-
-    fn exists(&self, out: &Path) -> io::Result<bool> {
-        self.dir(out).try_exists()
-    }
 }
 
 impl fmt::Display for PartitionKey {
@@ -248,8 +277,8 @@ enum Partition {
 }
 
 impl Partition {
-    fn open(out: &Path, key: PartitionKey) -> anyhow::Result<Partition> {
-        if key.exists(out)? {
+    fn open(out: &Path, key: PartitionKey, from: Month) -> anyhow::Result<Partition> {
+        if key.month < from {
             return Ok(Partition::Existing);
         }
         Ok(Partition::Open {
@@ -346,6 +375,11 @@ impl Target {
         File::open(&self.staging)?.sync_all()?;
         let parent = self.dir.parent().context("partition without parent")?;
         fs::create_dir_all(parent)?;
+        match fs::remove_dir_all(&self.dir) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.into()),
+        }
         fs::rename(&self.staging, &self.dir)?;
         File::open(parent)?.sync_all()?;
         Ok(())

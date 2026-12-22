@@ -1,7 +1,11 @@
 use mongodb::bson::{Document, doc};
 use serde::Deserialize;
 
+use std::collections::HashMap;
+
 use crate::input::UserId;
+
+pub type Users = HashMap<UserId, UserInfo>;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RawUser {

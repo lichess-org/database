@@ -1,41 +1,47 @@
 use std::{
     collections::HashMap,
     fs::{self, File},
-    io,
     path::Path,
 };
 
 use anyhow::{Context as _, ensure};
 use arrow::{array::AsArray as _, datatypes::UInt32Type};
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
+use serde::{Deserialize, Serialize};
+use xxhash_rust::xxh3::Xxh3;
 
 use crate::{
-    input::{UserId, UserInfo},
+    input::{UserId, Users},
     output::{BorrowedPlayer, PlayerColumns, PlayerId},
 };
 
 pub struct Players {
     ids: HashMap<UserId, PlayerId>,
     players: Vec<UserId>, // indexed by PlayerId
-    users: HashMap<UserId, UserInfo>,
+    checksum: Xxh3,
+}
+
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayersFingerprint {
+    len: u32,
+    checksum: u64,
 }
 
 impl Players {
-    pub fn load(out: &Path, users: HashMap<UserId, UserInfo>) -> anyhow::Result<Players> {
+    pub fn load(out: &Path, fingerprint: PlayersFingerprint) -> anyhow::Result<Players> {
         let mut players = Players {
             ids: HashMap::new(),
             players: Vec::new(),
-            users,
+            checksum: Xxh3::new(),
         };
+        if fingerprint.len == 0 {
+            return Ok(players);
+        }
 
-        let file = match File::open(out.join("players.parquet")) {
-            Ok(file) => file,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(players),
-            Err(err) => return Err(err.into()),
-        };
+        let file = File::open(out.join("players.parquet"))?;
         let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
         let mask = ProjectionMask::columns(builder.parquet_schema(), ["id", "name"]);
-        for batch in builder.with_projection(mask).build()? {
+        'batches: for batch in builder.with_projection(mask).build()? {
             let batch = batch?;
             let id = batch
                 .column_by_name("id")
@@ -46,6 +52,9 @@ impl Players {
                 .context("missing name column")?
                 .as_string::<i32>();
             for (id, name) in id.values().iter().zip(name.iter()) {
+                if players.len() >= fingerprint.len {
+                    break 'batches;
+                }
                 let id = PlayerId(*id);
                 let user_id = UserId::from(name.context("null name")?);
                 ensure!(
@@ -56,7 +65,28 @@ impl Players {
                 );
             }
         }
+        ensure!(
+            players.len() == fingerprint.len,
+            "expected {} players, found only {}",
+            fingerprint.len,
+            players.len()
+        );
+        ensure!(
+            players.fingerprint() == fingerprint,
+            "players checksum mismatch"
+        );
         Ok(players)
+    }
+
+    fn len(&self) -> u32 {
+        u32::try_from(self.players.len()).expect("32 bit player id")
+    }
+
+    pub fn fingerprint(&self) -> PlayersFingerprint {
+        PlayersFingerprint {
+            len: self.len(),
+            checksum: self.checksum.digest(),
+        }
     }
 
     pub fn assign_id(&mut self, user_id: &UserId) -> PlayerId {
@@ -66,17 +96,19 @@ impl Players {
             let player_id = PlayerId(self.players.len() as u32);
             self.ids.insert(user_id.clone(), player_id);
             self.players.push(user_id.clone());
+            self.checksum.update(user_id.as_str().as_bytes());
+            self.checksum.update(&[0]);
             player_id
         }
     }
 
-    fn export(&self) -> impl Iterator<Item = BorrowedPlayer<'_>> {
+    fn export<'a>(&'a self, users: &'a Users) -> impl Iterator<Item = BorrowedPlayer<'a>> {
         self.players
             .iter()
             .enumerate()
             .map(move |(index, user_id)| {
                 let player_id = PlayerId(u32::try_from(index).expect("32 bit player id"));
-                let user_info = self.users.get(user_id);
+                let user_info = users.get(user_id);
                 BorrowedPlayer {
                     id: player_id,
                     name: user_info
@@ -88,12 +120,12 @@ impl Players {
             })
     }
 
-    pub fn commit(&self, out: &Path) -> anyhow::Result<()> {
+    pub fn commit(&self, out: &Path, users: &Users) -> anyhow::Result<()> {
         let staging = out.join(".staging");
         fs::create_dir_all(&staging)?;
         let staged = staging.join("players.parquet");
 
-        let mut columns: PlayerColumns = self.export().collect();
+        let mut columns: PlayerColumns = self.export(users).collect();
         let mut writer = ArrowWriter::try_new(
             File::create(&staged)?,
             PlayerColumns::schema(),

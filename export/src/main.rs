@@ -11,7 +11,7 @@ mod output;
 mod players;
 
 use crate::{
-    games::{Games, first_missing, load_unfinished},
+    games::{Games, first_missing, load_state},
     input::Db,
     month::Month,
     players::Players,
@@ -49,35 +49,34 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     };
     println!("exporting from {first_missing} until {until}");
-    let unfinished =
-        load_unfinished(&args.out, first_missing).context("failed to load unfinished games")?;
+    let state = load_state(&args.out, first_missing).context("failed to load state")?;
+    let mut players = Players::load(&args.out, state.players).context("failed to load players")?;
 
     // Database connection
     let db = Db::connect(&args.db)?;
 
     // Load users
     let users = db.users()?;
-    let mut players = Players::load(&args.out, users).context("failed to load players")?;
 
     let scan_from = first_missing.start();
     let scan_until = until.next().context("month overflow")?.start();
     println!(
         "fetching {} unfinished games, scanning games created from {scan_from} until {scan_until}",
-        unfinished.len()
+        state.unfinished.len()
     );
 
     // Scan games
     let mut games = Games::new(args.out.clone(), first_missing, until);
-    for ids in unfinished.chunks(BATCH_SIZE) {
-        games.push_batch(db.games_by_ids(ids)?, &mut players)?;
+    for ids in state.unfinished.chunks(BATCH_SIZE) {
+        games.push_batch(db.games_by_ids(ids)?, &mut players, &users)?;
     }
     let mut scanned = 0;
     for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = batch?;
         scanned += batch.len();
-        games.push_batch(batch, &mut players)?;
+        games.push_batch(batch, &mut players, &users)?;
     }
-    games.finish(scan_until, &mut players)?;
+    games.finish(scan_until, &mut players, &users)?;
     println!("scanned {scanned} games");
 
     Ok(())
