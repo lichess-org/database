@@ -324,27 +324,30 @@ fn clocks(
     history: &ByColor<Vec<Centis>>,
     start_ply: Ply,
     plies: u16,
-) -> Option<Vec<i32>> {
+) -> Option<Vec<Option<i32>>> {
     let start_color = Color::from_white(start_ply.0.is_multiple_of(2));
     let initial = i32::try_from(clock.limit_seconds).ok()?;
     let increment = i32::from(clock.increment_seconds);
-    (0..usize::from(plies))
-        .map(|ply| {
-            let color = if ply.is_multiple_of(2) {
-                start_color
-            } else {
-                !start_color
-            };
-            let side = history.get(color);
-            let index = ply / 2;
-            let current = side.get(index)?.round_seconds();
-            let previous = match index.checked_sub(1) {
-                Some(previous) => side[previous].round_seconds(),
-                None => initial,
-            };
-            Some(previous - current + increment)
-        })
-        .collect()
+    let spent = |ply: usize, increment: i32| {
+        let color = if ply.is_multiple_of(2) {
+            start_color
+        } else {
+            !start_color
+        };
+        let side = history.get(color);
+        let index = ply / 2;
+        let current = side.get(index)?.round_seconds();
+        let previous = match index.checked_sub(1) {
+            Some(previous) => side[previous].round_seconds(),
+            None => initial,
+        };
+        Some(previous - current + increment)
+    };
+    let mut clocks = (0..usize::from(plies))
+        .map(|ply| spent(ply, increment).map(Some))
+        .collect::<Option<Vec<_>>>()?;
+    clocks.push(spent(usize::from(plies), 0));
+    Some(clocks)
 }
 
 fn truncate_to_seconds(date_time: DateTime) -> DateTime {
@@ -506,5 +509,39 @@ impl Target {
         fs::rename(&self.staging, &self.dir)?;
         File::open(parent)?.sync_all()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_clocks() {
+        let clock = Clock {
+            limit_seconds: 180,
+            increment_seconds: 2,
+        };
+        let history = |white: &[i32], black: &[i32]| ByColor {
+            white: white.iter().copied().map(Centis).collect(),
+            black: black.iter().copied().map(Centis).collect(),
+        };
+        assert_eq!(
+            clocks(clock, &history(&[18000, 17000], &[18000, 17800]), Ply(0), 3),
+            Some(vec![Some(2), Some(2), Some(12), Some(2)])
+        );
+        assert_eq!(
+            clocks(clock, &history(&[18000, 17000], &[18000]), Ply(0), 3),
+            Some(vec![Some(2), Some(2), Some(12), None])
+        );
+        assert_eq!(
+            clocks(clock, &history(&[18000, 0], &[18000, 17000]), Ply(1), 3),
+            Some(vec![Some(2), Some(2), Some(12), Some(180)])
+        );
+        assert_eq!(clocks(clock, &history(&[18000], &[18000]), Ply(0), 3), None);
+        assert_eq!(
+            clocks(clock, &history(&[18000], &[]), Ply(0), 0),
+            Some(vec![Some(0)])
+        );
     }
 }

@@ -111,7 +111,7 @@ pub struct Game {
     pub moves: PackedMoves,
     pub eval_cp: Option<Vec<Option<i32>>>,
     pub eval_mate: Option<Vec<Option<i16>>>,
-    pub clocks: Option<Vec<i32>>,
+    pub clocks: Option<Vec<Option<i32>>>,
 }
 
 impl Game {
@@ -175,8 +175,7 @@ impl GameColumns {
             moves: BinaryBuilder::new(),
             eval_cp: ListBuilder::new(Int32Builder::new()),
             eval_mate: ListBuilder::new(Int16Builder::new()),
-            clocks: ListBuilder::new(Int32Builder::new())
-                .with_field(Field::new_list_field(DataType::Int32, false)),
+            clocks: ListBuilder::new(Int32Builder::new()),
         }
     }
 
@@ -226,11 +225,8 @@ impl GameColumns {
             .append_option(game.eval_cp.as_deref().map(|evals| evals.iter().copied()));
         self.eval_mate
             .append_option(game.eval_mate.as_deref().map(|evals| evals.iter().copied()));
-        self.clocks.append_option(
-            game.clocks
-                .as_deref()
-                .map(|clocks| clocks.iter().copied().map(Some)),
-        );
+        self.clocks
+            .append_option(game.clocks.as_deref().map(|clocks| clocks.iter().copied()));
     }
 
     pub fn schema() -> SchemaRef {
@@ -289,7 +285,7 @@ impl GameColumns {
             ),
             Field::new(
                 "clocks",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, false))),
+                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, true))),
                 true,
             ),
         ]))
