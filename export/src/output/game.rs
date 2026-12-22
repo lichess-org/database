@@ -14,10 +14,10 @@ use parquet::{
     file::properties::{EnabledStatistics, WriterProperties},
     schema::types::ColumnPath,
 };
-use shakmaty::ByColor;
+use shakmaty::{ByColor, Color};
 
 use crate::{
-    input::{Clock, GameId, LilaVariant, Ply, Speed},
+    input::{Clock, GameId, LilaStatus, LilaVariant, Ply, Speed},
     output::PlayerId,
 };
 
@@ -29,6 +29,14 @@ pub enum GameResult {
 }
 
 impl GameResult {
+    pub fn from_winner(winner: Option<Color>) -> GameResult {
+        match winner {
+            Some(Color::White) => GameResult::White,
+            Some(Color::Black) => GameResult::Black,
+            None => GameResult::Draw,
+        }
+    }
+
     pub fn as_pgn(self) -> &'static str {
         match self {
             GameResult::White => "1-0",
@@ -39,15 +47,52 @@ impl GameResult {
 }
 
 #[derive(Debug, Copy, Clone)]
-pub enum Termination {}
+pub enum Termination {
+    Normal,
+    TimeForfeit,
+    Abandoned,
+    RulesInfraction,
+    InsufficientMaterial,
+    Unknown,
+}
 
 impl Termination {
+    pub fn from_status(status: LilaStatus) -> Option<Termination> {
+        Some(match status {
+            LilaStatus::Created | LilaStatus::Started | LilaStatus::Aborted => return None,
+            LilaStatus::Mate
+            | LilaStatus::Resign
+            | LilaStatus::Stalemate
+            | LilaStatus::Draw
+            | LilaStatus::VariantEnd => Termination::Normal,
+            LilaStatus::Timeout | LilaStatus::OutOfTime => Termination::TimeForfeit,
+            LilaStatus::NoStart => Termination::Abandoned,
+            LilaStatus::Cheat => Termination::RulesInfraction,
+            LilaStatus::InsufficientMaterialClaim => Termination::InsufficientMaterial,
+            LilaStatus::UnknownFinish => Termination::Unknown,
+        })
+    }
+
     pub fn as_str(self) -> &'static str {
-        todo!()
+        match self {
+            Termination::Normal => "Normal",
+            Termination::TimeForfeit => "Time forfeit",
+            Termination::Abandoned => "Abandoned",
+            Termination::RulesInfraction => "Rules infraction",
+            Termination::InsufficientMaterial => "Insufficient material",
+            Termination::Unknown => "Unknown",
+        }
     }
 }
 
+#[derive(Debug, Copy, Clone)]
 pub enum Issue {}
+
+impl Issue {
+    pub fn as_str(self) -> &'static str {
+        match self {}
+    }
+}
 
 pub struct Game {
     pub id: GameId,
@@ -56,8 +101,8 @@ pub struct Game {
     pub swiss_id: Option<String>,
     pub player_id: ByColor<PlayerId>,
     pub bot: ByColor<bool>,
-    pub rating: ByColor<i16>,
-    pub rating_diff: ByColor<i16>,
+    pub rating: ByColor<Option<i16>>,
+    pub rating_diff: ByColor<Option<i16>>,
     pub result: GameResult,
     pub termination: Termination,
     pub start: DateTime,
@@ -69,8 +114,9 @@ pub struct Game {
     pub draw_offers: Option<ByColor<Vec<Ply>>>,
     pub issues: Vec<Issue>,
     pub moves: Vec<u8>,
-    pub eval_cp: Vec<Option<i32>>,
-    pub eval_mate: Vec<Option<i32>>,
+    pub eval_cp: Option<Vec<Option<i32>>>,
+    pub eval_mate: Option<Vec<Option<i16>>>,
+    pub clocks: Option<Vec<i32>>,
 }
 
 impl Game {
@@ -102,7 +148,7 @@ pub struct GameColumns {
     issues: ListBuilder<StringBuilder>,
     moves: BinaryBuilder,
     eval_cp: ListBuilder<Int32Builder>,
-    eval_mate: ListBuilder<Int32Builder>,
+    eval_mate: ListBuilder<Int16Builder>,
     clocks: ListBuilder<Int32Builder>,
 }
 
@@ -120,18 +166,22 @@ impl GameColumns {
             rating_diff: ByColor::new_with(|_| Int16Builder::new()),
             result: StringBuilder::new(),
             termination: StringBuilder::new(),
-            start: TimestampMillisecondBuilder::new(),
-            last_move: TimestampMillisecondBuilder::new(),
+            start: TimestampMillisecondBuilder::new().with_timezone("UTC"),
+            last_move: TimestampMillisecondBuilder::new().with_timezone("UTC"),
             clock_initial: UInt32Builder::new(),
             clock_increment: UInt8Builder::new(),
             berserk: ByColor::new_with(|_| BooleanBuilder::new()),
             fen: StringBuilder::new(),
             plies: UInt16Builder::new(),
-            draw_offers: ByColor::new_with(|_| ListBuilder::new(UInt16Builder::new())),
-            issues: ListBuilder::new(StringBuilder::new()),
+            draw_offers: ByColor::new_with(|_| {
+                ListBuilder::new(UInt16Builder::new())
+                    .with_field(Field::new_list_field(DataType::UInt16, false))
+            }),
+            issues: ListBuilder::new(StringBuilder::new())
+                .with_field(Field::new_list_field(DataType::Utf8, false)),
             moves: BinaryBuilder::new(),
             eval_cp: ListBuilder::new(Int32Builder::new()),
-            eval_mate: ListBuilder::new(Int32Builder::new()),
+            eval_mate: ListBuilder::new(Int16Builder::new()),
             clocks: ListBuilder::new(Int32Builder::new()),
         }
     }
@@ -149,15 +199,16 @@ impl GameColumns {
             bot_column.append_value(bot);
         }
         for (rating_column, rating) in self.rating.as_mut().zip(game.rating) {
-            rating_column.append_option(Some(rating));
+            rating_column.append_option(rating);
         }
         for (rating_diff_column, rating_diff) in self.rating_diff.as_mut().zip(game.rating_diff) {
-            rating_diff_column.append_option(Some(rating_diff));
+            rating_diff_column.append_option(rating_diff);
         }
         self.result.append_value(game.result.as_pgn());
         self.termination.append_value(game.termination.as_str());
-        self.start.append_value(todo!());
-        self.last_move.append_value(todo!());
+        self.start.append_value(game.start.timestamp_millis());
+        self.last_move
+            .append_value(game.last_move.timestamp_millis());
         self.clock_initial
             .append_option(game.clock.map(|clock| clock.limit_seconds));
         self.clock_increment
@@ -168,11 +219,20 @@ impl GameColumns {
         self.fen.append_option(game.fen.as_deref());
         self.plies.append_value(game.plies);
         self.push_draw_offers(game.draw_offers.as_ref());
-        todo!("issues");
+        for issue in &game.issues {
+            self.issues.values().append_value(issue.as_str());
+        }
+        self.issues.append(true);
         self.moves.append_value(&game.moves);
-        todo!("eval_cp");
-        todo!("eval_mate");
-        todo!("clocks");
+        self.eval_cp
+            .append_option(game.eval_cp.as_deref().map(|evals| evals.iter().copied()));
+        self.eval_mate
+            .append_option(game.eval_mate.as_deref().map(|evals| evals.iter().copied()));
+        self.clocks.append_option(
+            game.clocks
+                .as_ref()
+                .map(|clocks| clocks.iter().copied().map(Some)),
+        );
     }
 
     fn push_draw_offers(&mut self, draw_offers: Option<&ByColor<Vec<Ply>>>) {
@@ -217,7 +277,7 @@ impl GameColumns {
                 false,
             ),
             Field::new("clock_initial", DataType::UInt32, true),
-            Field::new("clock_increment", DataType::UInt16, true),
+            Field::new("clock_increment", DataType::UInt8, true),
             Field::new("white_berserk", DataType::Boolean, false),
             Field::new("black_berserk", DataType::Boolean, false),
             Field::new("fen", DataType::Utf8, true),
@@ -245,7 +305,7 @@ impl GameColumns {
             ),
             Field::new(
                 "eval_mate",
-                DataType::List(Arc::new(Field::new_list_field(DataType::Int32, true))),
+                DataType::List(Arc::new(Field::new_list_field(DataType::Int16, true))),
                 true,
             ),
             Field::new(

@@ -1,11 +1,15 @@
-use anyhow::bail;
+use anyhow::{anyhow, bail};
 use mongodb::bson::{self, DateTime, Document, doc};
 use serde::Deserialize;
-use shakmaty::{ByColor, fen::Fen};
+use shakmaty::{
+    ByColor, CastlingMode, Color, EnPassantMode, PositionError,
+    fen::Fen,
+    variant::{Variant, VariantPosition},
+};
 
 use crate::input::{Clock, DrawOffers, GameId, UserId, draw_offers::DRAW_OFFERS_RECORDED_SINCE};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Copy, Clone, Deserialize)]
 #[serde(try_from = "i32")]
 pub enum LilaStatus {
     Created = 10,
@@ -170,6 +174,45 @@ pub struct RawGame {
 }
 
 impl RawGame {
+    pub fn user_id(&self, color: Color) -> Option<&UserId> {
+        self.user_ids
+            .get(color.fold_wb(0, 1))
+            .filter(|user_id| !user_id.as_str().is_empty())
+    }
+
+    pub fn player(&self, color: Color) -> &RawPlayer {
+        color.fold_wb(&self.white_player, &self.black_player)
+    }
+
+    pub fn winner(&self) -> Option<Color> {
+        self.white_winner.map(Color::from_white)
+    }
+
+    pub fn normalized_fen(&self) -> anyhow::Result<Option<Fen>> {
+        let variant = match self.variant {
+            LilaVariant::Standard => return Ok(None),
+            LilaVariant::Chess960 | LilaVariant::FromPosition => Variant::Chess,
+            LilaVariant::KingOfTheHill => Variant::KingOfTheHill,
+            LilaVariant::ThreeCheck => Variant::ThreeCheck,
+            LilaVariant::Antichess => Variant::Antichess,
+            LilaVariant::Atomic => Variant::Atomic,
+            LilaVariant::Horde => Variant::Horde,
+            LilaVariant::RacingKings => Variant::RacingKings,
+            LilaVariant::Crazyhouse => Variant::Crazyhouse,
+        };
+        let pos = match &self.initial_fen {
+            None => VariantPosition::new(variant),
+            Some(fen) => VariantPosition::from_setup(
+                variant,
+                fen.clone().into_setup(),
+                CastlingMode::Chess960,
+            )
+            .or_else(PositionError::ignore_invalid_castling_rights)
+            .map_err(|err| anyhow!("invalid initial fen {fen}: {err}"))?,
+        };
+        Ok(Some(Fen::from_position(&pos, EnPassantMode::Legal)))
+    }
+
     pub fn draw_offers_by_color(&self) -> Option<ByColor<Vec<Ply>>> {
         (self.start >= DRAW_OFFERS_RECORDED_SINCE).then(|| {
             ByColor::new_with(|color| {
@@ -215,4 +258,22 @@ pub struct RawPlayer {
     rating_diff: Option<i32>,
     #[serde(default, rename = "be")]
     berserked: bool,
+}
+
+impl RawPlayer {
+    pub fn rating(&self) -> Option<i16> {
+        self.rating
+            .filter(|rating| (0..=4000).contains(rating))
+            .and_then(|rating| i16::try_from(rating).ok())
+    }
+
+    pub fn rating_diff(&self) -> Option<i16> {
+        self.rating_diff
+            .filter(|diff| (-1000..=1000).contains(diff))
+            .and_then(|diff| i16::try_from(diff).ok())
+    }
+
+    pub fn berserked(&self) -> bool {
+        self.berserked
+    }
 }

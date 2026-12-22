@@ -10,11 +10,12 @@ use anyhow::Context as _;
 use mongodb::bson::DateTime;
 use parquet::arrow::ArrowWriter;
 use serde::{Deserialize, Serialize};
+use shakmaty::ByColor;
 
 use crate::{
     input::{GameId, LilaStatus, LilaVariant, RawGame, Speed, Users},
     month::Month,
-    output::{Game, GameColumns},
+    output::{Game, GameColumns, GameResult, Termination},
     players::{Players, PlayersFingerprint},
 };
 
@@ -120,7 +121,7 @@ impl Games {
                 self.unfinished.push(raw.id);
                 continue;
             }
-            let Some(game) = convert(raw, players, users) else {
+            let Some(game) = convert(raw, players, users)? else {
                 continue;
             };
             let key = PartitionKey::of(&game)?;
@@ -225,8 +226,51 @@ pub fn load_state(out: &Path, month: Month) -> anyhow::Result<State> {
     Ok(state)
 }
 
-fn convert(_raw: RawGame, _players: &mut Players, _users: &Users) -> Option<Game> {
-    todo!()
+fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result<Option<Game>> {
+    if raw.variant == LilaVariant::FromPosition {
+        return Ok(None);
+    }
+    let Some(termination) = Termination::from_status(raw.status) else {
+        return Ok(None);
+    };
+    let Ok(user_ids) = ByColor::try_new_with(|color| raw.user_id(color).ok_or(())) else {
+        return Ok(None);
+    };
+    let fen = raw.normalized_fen()?.map(|fen| fen.to_string());
+    let plies = raw
+        .ply
+        .0
+        .checked_sub(raw.start_ply.0)
+        .with_context(|| format!("start ply after last ply in {}", raw.id.as_str()))?;
+    Ok(Some(Game {
+        id: raw.id,
+        variant: raw.variant,
+        player_id: user_ids.map(|user_id| players.assign_id(user_id)),
+        bot: user_ids.map(|user_id| users.get(user_id).is_some_and(|info| info.bot)),
+        rating: ByColor::new_with(|color| raw.player(color).rating()),
+        rating_diff: ByColor::new_with(|color| raw.player(color).rating_diff()),
+        berserk: ByColor::new_with(|color| raw.player(color).berserked()),
+        result: GameResult::from_winner(raw.winner()),
+        termination,
+        start: truncate_to_seconds(raw.start),
+        last_move: truncate_to_seconds(raw.last_move),
+        clock: raw.clock,
+        fen,
+        plies,
+        draw_offers: raw.draw_offers_by_color(),
+        issues: Vec::new(),
+        moves: todo!("moves"),
+        eval_cp: raw.analysed.then(|| todo!("eval_cp")),
+        eval_mate: raw.analysed.then(|| todo!("eval_mate")),
+        clocks: raw.clock.map(|_| todo!("clocks")),
+        arena_id: raw.arena_id,
+        swiss_id: raw.swiss_id,
+    }))
+}
+
+fn truncate_to_seconds(date_time: DateTime) -> DateTime {
+    let millis = date_time.timestamp_millis();
+    DateTime::from_millis(millis - millis.rem_euclid(1000))
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]

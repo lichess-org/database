@@ -12,5 +12,5 @@ mongodb = { version = "3", features = ["sync", "bson-3"] }
 parquet = { version = "60", features = ["arrow"] }
 postcard = { version = "2.0.0-rc.5", features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
-shakmaty = { version = "0.30", features = ["serde"] }
+shakmaty = { version = "0.30", features = ["serde", "variant"] }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
