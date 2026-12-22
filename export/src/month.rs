@@ -1,4 +1,6 @@
-use std::fmt;
+use std::{fmt, str::FromStr};
+
+use anyhow::{Context as _, ensure};
 
 use jiff::tz::TimeZone;
 use mongodb::bson::DateTime;
@@ -50,5 +52,50 @@ impl Month {
 impl fmt::Display for Month {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:04}-{:02}", self.year(), self.month_of_year())
+    }
+}
+
+impl FromStr for Month {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> anyhow::Result<Month> {
+        let (year, month) = s.split_once('-').context("expected YYYY-MM")?;
+        ensure!(
+            year.len() == 4
+                && year.bytes().all(|b| b.is_ascii_digit())
+                && month.len() == 2
+                && month.bytes().all(|b| b.is_ascii_digit()),
+            "expected YYYY-MM"
+        );
+        Month::from_year_month(year.parse()?, month.parse()?).context("month out of range")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_from_str() {
+        let month: Month = "2013-01".parse().unwrap();
+        assert_eq!(month, Month::from_year_month(2013, 1).unwrap());
+        assert_eq!(month.to_string(), "2013-01");
+        assert_eq!("2026-12".parse::<Month>().unwrap().to_string(), "2026-12");
+
+        for invalid in [
+            "",
+            "2013",
+            "2013-1",
+            "13-01",
+            "2013-00",
+            "2013-13",
+            "1969-12",
+            "+013-01",
+            "2013-+1",
+            "2013-01-01",
+            "2013/01",
+        ] {
+            assert!(invalid.parse::<Month>().is_err(), "{invalid}");
+        }
     }
 }
