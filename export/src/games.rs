@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, hash_map::Entry},
     fmt,
     fs::{self, File},
-    io, iter, mem,
+    io, iter,
     path::{Path, PathBuf},
 };
 
@@ -14,7 +14,7 @@ use shakmaty::{ByColor, Color, KnownOutcome};
 
 use crate::{
     GRACE_MILLIS,
-    input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed, Users},
+    input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
     issues,
     month::Month,
     output::{Game, GameColumns, Termination},
@@ -35,7 +35,6 @@ pub struct Games {
     max_start: DateTime,
     route_threshold: usize,
     partitions: HashMap<PartitionKey, Partition>,
-    from: Month,
     next_close: Month,
     until: Month,
 }
@@ -49,40 +48,26 @@ impl Games {
             max_start: DateTime::MIN,
             route_threshold: MIN_ROUTE_THRESHOLD,
             partitions: HashMap::new(),
-            from,
             next_close: from,
             until,
         }
     }
 
-    pub fn push_batch(
-        &mut self,
-        batch: Vec<RawGame>,
-        players: &mut Players,
-        users: &Users,
-    ) -> anyhow::Result<()> {
+    pub fn push_batch(&mut self, batch: Vec<RawGame>, players: &mut Players) -> anyhow::Result<()> {
         for game in batch {
             self.max_start = self.max_start.max(game.start);
             self.unordered.push(game);
         }
         if self.unordered.len() >= self.route_threshold {
-            self.route(self.max_start, players, users)?;
+            self.route(self.max_start, players)?;
             self.route_threshold = MIN_ROUTE_THRESHOLD.max(2 * self.unordered.len());
         }
         Ok(())
     }
 
-    pub fn finish(
-        &mut self,
-        scan_until: DateTime,
-        players: &mut Players,
-        users: &Users,
-    ) -> anyhow::Result<()> {
-        self.route(scan_until, players, users)?;
-        players
-            .commit(&self.out, users)
-            .context("failed to write players.parquet")?;
-        for (key, partition) in &mut self.partitions {
+    pub fn finish(&mut self, scan_until: DateTime, players: &mut Players) -> anyhow::Result<()> {
+        self.route(scan_until, players)?;
+        for (key, partition) in self.partitions.drain() {
             partition
                 .close()
                 .with_context(|| format!("failed to close partition {key}"))?;
@@ -90,12 +75,7 @@ impl Games {
         Ok(())
     }
 
-    fn route(
-        &mut self,
-        watermark: DateTime,
-        players: &mut Players,
-        users: &Users,
-    ) -> anyhow::Result<()> {
+    fn route(&mut self, watermark: DateTime, players: &mut Players) -> anyhow::Result<()> {
         self.unordered
             .sort_unstable_by_key(|game| (game.last_move, game.id));
 
@@ -104,9 +84,9 @@ impl Games {
             if boundary.start() > watermark {
                 break;
             }
-            self.route_until(boundary.start(), players, users)?;
+            self.route_until(boundary.start(), players)?;
             players
-                .commit(&self.out, users)
+                .commit(&self.out)
                 .context("failed to write players.parquet")?;
             self.close_month(self.next_close)?;
             self.next_close = boundary;
@@ -114,15 +94,10 @@ impl Games {
                 .with_context(|| format!("failed to write state for {}", self.next_close))?;
         }
 
-        self.route_until(watermark, players, users)
+        self.route_until(watermark, players)
     }
 
-    fn route_until(
-        &mut self,
-        until: DateTime,
-        players: &mut Players,
-        users: &Users,
-    ) -> anyhow::Result<()> {
+    fn route_until(&mut self, until: DateTime, players: &mut Players) -> anyhow::Result<()> {
         let ready = self
             .unordered
             .partition_point(|game| game.last_move < until);
@@ -132,16 +107,25 @@ impl Games {
                 continue;
             }
             let id = raw.id;
-            let Some(game) = convert(raw, players, users)
-                .with_context(|| format!("failed to convert game {id}"))?
+            let month = Month::from_date_time(raw.last_move)
+                .with_context(|| format!("last move of game {id} out of range"))?;
+            if month < self.next_close {
+                continue;
+            }
+            let Some(game) =
+                convert(raw, players).with_context(|| format!("failed to convert game {id}"))?
             else {
                 continue;
             };
-            let key = PartitionKey::of(&game).with_context(|| format!("game {id}"))?;
+            let key = PartitionKey {
+                month,
+                variant: game.variant,
+                speed: game.speed(),
+            };
             let partition = match self.partitions.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => entry.insert(
-                    Partition::open(&self.out, key, self.from)
+                    Partition::open(&self.out, key)
                         .with_context(|| format!("failed to open partition {key}"))?,
                 ),
             };
@@ -186,7 +170,7 @@ impl Games {
 
     fn close_month(&mut self, month: Month) -> anyhow::Result<()> {
         for key in PartitionKey::all_of(month) {
-            if let Some(partition) = self.partitions.get_mut(&key) {
+            if let Some(partition) = self.partitions.remove(&key) {
                 partition
                     .close()
                     .with_context(|| format!("failed to close partition {key}"))?;
@@ -246,7 +230,7 @@ pub fn load_state(out: &Path, month: Month) -> anyhow::Result<State> {
     Ok(state)
 }
 
-fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result<Option<Game>> {
+fn convert(raw: RawGame, players: &mut Players) -> anyhow::Result<Option<Game>> {
     if raw.variant == LilaVariant::FromPosition {
         return Ok(None);
     }
@@ -264,11 +248,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         Moves::Huffman(moves) => replay::replay(pos, &moves, result),
     };
     let clock_history = raw.clock_history()?;
-    let plies = raw
-        .ply
-        .0
-        .checked_sub(raw.start_ply.0)
-        .with_context(|| format!("start ply after last ply in {}", raw.id.as_str()))?;
+    let plies = raw.plies()?;
     let cutoff = Month::from_date_time(raw.last_move)
         .and_then(Month::next)
         .context("last move out of range")?
@@ -295,7 +275,7 @@ fn convert(raw: RawGame, players: &mut Players, users: &Users) -> anyhow::Result
         id: raw.id,
         variant: raw.variant,
         player_id: user_ids.map(|user_id| players.assign_id(user_id)),
-        bot: user_ids.map(|user_id| users.get(user_id).is_some_and(|info| info.bot)),
+        bot: user_ids.map(|user_id| players.is_bot(user_id)),
         rating: ByColor::new_with(|color| raw.player(color).rating()),
         rating_diff: ByColor::new_with(|color| raw.player(color).rating_diff()),
         berserk: ByColor::new_with(|color| raw.player(color).berserked()),
@@ -363,14 +343,6 @@ pub struct PartitionKey {
 }
 
 impl PartitionKey {
-    fn of(game: &Game) -> anyhow::Result<PartitionKey> {
-        Ok(PartitionKey {
-            month: Month::from_date_time(game.last_move).context("last move before 1970")?,
-            variant: game.variant,
-            speed: game.speed(),
-        })
-    }
-
     fn all_of(month: Month) -> impl Iterator<Item = PartitionKey> {
         LilaVariant::ALL.into_iter().flat_map(move |variant| {
             Speed::ALL.into_iter().map(move |speed| PartitionKey {
@@ -396,48 +368,32 @@ impl fmt::Display for PartitionKey {
     }
 }
 
-#[allow(clippy::large_enum_variant)]
-enum Partition {
-    Existing,
-    Open { buffer: GameColumns, target: Target },
+struct Partition {
+    buffer: GameColumns,
+    target: Target,
 }
 
 impl Partition {
-    fn open(out: &Path, key: PartitionKey, from: Month) -> anyhow::Result<Partition> {
-        if key.month < from {
-            return Ok(Partition::Existing);
-        }
-        Ok(Partition::Open {
+    fn open(out: &Path, key: PartitionKey) -> anyhow::Result<Partition> {
+        Ok(Partition {
             buffer: GameColumns::new(),
             target: Target::create(out, key)?,
         })
     }
 
     fn push(&mut self, game: &Game) -> anyhow::Result<()> {
-        match self {
-            Partition::Existing => {}
-            Partition::Open { buffer, target } => {
-                buffer.push(game);
-                if buffer.len() >= ROW_GROUP_SIZE {
-                    target.write_row_group(buffer)?;
-                }
-            }
+        self.buffer.push(game);
+        if self.buffer.len() >= ROW_GROUP_SIZE {
+            self.target.write_row_group(&mut self.buffer)?;
         }
         Ok(())
     }
 
-    fn close(&mut self) -> anyhow::Result<()> {
-        if let Partition::Open {
-            mut buffer,
-            mut target,
-        } = mem::replace(self, Partition::Existing)
-        {
-            if !buffer.is_empty() {
-                target.write_row_group(&mut buffer)?;
-            }
-            target.commit()?;
+    fn close(mut self) -> anyhow::Result<()> {
+        if !self.buffer.is_empty() {
+            self.target.write_row_group(&mut self.buffer)?;
         }
-        Ok(())
+        self.target.commit()
     }
 }
 

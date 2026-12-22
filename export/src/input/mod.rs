@@ -19,5 +19,5 @@ pub use draw_offers::DrawOffers;
 pub use game::{LilaStatus, LilaVariant, Moves, Ply, RawGame};
 pub use game_id::GameId;
 pub use huffman_moves::HuffmanMoves;
-pub use user::{RawUser, Users};
+pub use user::{RawUser, UserInfo, Users};
 pub use user_id::UserId;

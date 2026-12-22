@@ -58,7 +58,7 @@ fn main() -> anyhow::Result<()> {
     let db = Db::connect(&args.db)?;
 
     // Load users
-    let users = db.users()?;
+    players.merge_users(db.users(|user_id| players.is_bot(user_id))?);
 
     let scan_from = first_missing.start();
     let scan_until = until.next().context("month overflow")?.start();
@@ -70,19 +70,15 @@ fn main() -> anyhow::Result<()> {
     // Scan games
     let mut games = Games::new(args.out.clone(), first_missing, until);
     for ids in state.unfinished.chunks(BATCH_SIZE) {
-        games.push_batch(
-            with_analyses(&db, db.games_by_ids(ids)?)?,
-            &mut players,
-            &users,
-        )?;
+        games.push_batch(with_analyses(&db, db.games_by_ids(ids)?)?, &mut players)?;
     }
     let mut scanned = 0;
     for batch in db.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = with_analyses(&db, batch?)?;
         scanned += batch.len();
-        games.push_batch(batch, &mut players, &users)?;
+        games.push_batch(batch, &mut players)?;
     }
-    games.finish(scan_until, &mut players, &users)?;
+    games.finish(scan_until, &mut players)?;
     println!("scanned {scanned} games");
 
     Ok(())

@@ -1,4 +1,4 @@
-use anyhow::{anyhow, bail, ensure};
+use anyhow::{Context as _, anyhow, bail, ensure};
 use mongodb::bson::{DateTime, Document, doc};
 use serde::Deserialize;
 use shakmaty::{
@@ -257,8 +257,15 @@ impl RawGame {
         )))
     }
 
+    pub fn plies(&self) -> anyhow::Result<u16> {
+        self.ply
+            .0
+            .checked_sub(self.start_ply.0)
+            .context("start ply after last ply")
+    }
+
     pub fn moves(&self) -> anyhow::Result<Moves> {
-        let plies = self.ply.0.saturating_sub(self.start_ply.0);
+        let plies = self.plies()?;
         Ok(match &self.huffman_moves {
             Some(huffman_moves) => {
                 ensure!(

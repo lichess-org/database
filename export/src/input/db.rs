@@ -5,7 +5,7 @@ use mongodb::{
 };
 use serde::de::DeserializeOwned;
 
-use crate::input::{GameId, RawAnalysis, RawGame, RawUser, Users};
+use crate::input::{GameId, RawAnalysis, RawGame, RawUser, UserId, Users};
 
 pub struct Db {
     db: Database,
@@ -21,7 +21,7 @@ impl Db {
         })
     }
 
-    pub fn users(&self) -> anyhow::Result<Users> {
+    pub fn users(&self, keep: impl Fn(&UserId) -> bool) -> anyhow::Result<Users> {
         let mut users = Users::new();
         for row in self
             .db
@@ -30,7 +30,8 @@ impl Db {
             .projection(RawUser::projection())
             .run()?
         {
-            if let Some((id, info)) = deserialize::<RawUser>("user4", row)?.into_id_and_info() {
+            if let Some((id, info)) = deserialize::<RawUser>("user4", row)?.into_id_and_info(&keep)
+            {
                 users.insert(id, info);
             }
         }
