@@ -33,6 +33,8 @@ struct Args {
     db: String,
     #[clap(long)]
     out: PathBuf,
+    #[clap(long, value_name = "YYYY-MM")]
+    until: Option<Month>,
 }
 
 impl Args {
@@ -81,11 +83,12 @@ impl Args {
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
-    let until = Month::from_date_time(DateTime::from_millis(
+    let latest = Month::from_date_time(DateTime::from_millis(
         DateTime::now().timestamp_millis() - GRACE_DAYS * 24 * 60 * 60 * 1000,
     ))
     .and_then(Month::prev)
     .context("no month to export")?;
+    let until = args.until.map_or(latest, |until| until.min(latest));
 
     let Some(first_missing) =
         PartitionKey::first_missing(&args.out, until).context("failed to scan --out")?
