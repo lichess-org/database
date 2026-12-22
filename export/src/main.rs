@@ -1,7 +1,6 @@
-use std::{fs::File, io, path::PathBuf};
+use std::path::PathBuf;
 
-use anyhow::{Context as _, ensure};
-use arrow::{array::AsArray as _, datatypes::UInt32Type};
+use anyhow::Context as _;
 use clap::Parser;
 use mongodb::bson::DateTime;
 
@@ -11,13 +10,10 @@ mod month;
 mod output;
 mod players;
 
-use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
-
 use crate::{
     games::{Games, PartitionKey},
-    input::{Db, UserId},
+    input::Db,
     month::Month,
-    output::{PlayerColumns, PlayerId},
     players::Players,
 };
 
@@ -33,45 +29,6 @@ struct Args {
     out: PathBuf,
     #[clap(long, value_name = "YYYY-MM")]
     until: Option<Month>,
-}
-
-impl Args {
-    fn load_players(&self) -> anyhow::Result<Players> {
-        let mut players = Players::new();
-
-        match File::open(self.out.join("players.parquet")) {
-            Ok(file) => {
-                let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
-                let mask = ProjectionMask::columns(builder.parquet_schema(), ["id", "name"]);
-                let reader = builder.with_projection(mask).build()?;
-                for batch in reader {
-                    let batch = batch?;
-                    let id = batch
-                        .column_by_name("id")
-                        .context("missing id column")?
-                        .as_primitive::<UInt32Type>();
-                    let name = batch
-                        .column_by_name("name")
-                        .context("missing name column")?
-                        .as_string::<i32>();
-                    for (id, name) in id.values().iter().zip(name.iter()) {
-                        let id = PlayerId(*id);
-                        let user_id = UserId::from(name.context("null name")?);
-                        ensure!(
-                            players.assign_id(&user_id) == id,
-                            "inconsistent player id {} for {}",
-                            u32::from(id),
-                            user_id.as_str()
-                        );
-                    }
-                }
-            }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err.into()),
-        }
-
-        Ok(players)
-    }
 }
 
 fn main() -> anyhow::Result<()> {
@@ -94,14 +51,12 @@ fn main() -> anyhow::Result<()> {
     };
     println!("exporting from {first_missing} until {until}");
 
-    // TODO: Players
-    let mut players = args.load_players().context("failed to load --players")?;
-
     // Database connection
     let db = Db::connect(&args.db)?;
 
     // Load users
     let users = db.users()?;
+    let mut players = Players::load(&args.out, users).context("failed to load players")?;
 
     let scan_from =
         DateTime::from_millis(first_missing.month.start().timestamp_millis() - GRACE_MILLIS);
@@ -118,17 +73,6 @@ fn main() -> anyhow::Result<()> {
     }
     games.finish(scan_until, &mut players)?;
     println!("scanned {scanned} games");
-
-    // Commit players
-    let mut player_columns: PlayerColumns = players.export(|user_id| users.get(user_id)).collect();
-    let player_file = File::create("player.parquet")?;
-    let mut writer = ArrowWriter::try_new(
-        player_file,
-        PlayerColumns::schema(),
-        Some(PlayerColumns::writer_properties()),
-    )?;
-    writer.write(&player_columns.take_record_batch())?;
-    writer.close()?;
 
     Ok(())
 }

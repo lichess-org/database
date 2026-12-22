@@ -60,6 +60,7 @@ impl Games {
 
     pub fn finish(&mut self, scan_until: DateTime, players: &mut Players) -> anyhow::Result<()> {
         self.route(scan_until, players)?;
+        players.commit(&self.out)?;
         for partition in self.partitions.values_mut() {
             partition.close()?;
         }
@@ -87,9 +88,14 @@ impl Games {
             partition.push(&game)?;
         }
 
+        let mut players_committed = false;
         while self.next_close <= self.until
             && self.next_close.next().context("month overflow")?.start() <= watermark
         {
+            if !players_committed {
+                players.commit(&self.out)?;
+                players_committed = true;
+            }
             self.close_month(self.next_close)?;
             self.next_close = self.next_close.next().context("month overflow")?;
         }
