@@ -9,17 +9,15 @@ mod games;
 mod input;
 mod month;
 mod output;
-mod partition;
 mod players;
 
 use parquet::arrow::{ArrowWriter, ProjectionMask, arrow_reader::ParquetRecordBatchReaderBuilder};
 
 use crate::{
-    games::Games,
+    games::{Games, PartitionKey},
     input::{Db, UserId},
     month::Month,
     output::{PlayerColumns, PlayerId},
-    partition::PartitionKey,
     players::Players,
 };
 

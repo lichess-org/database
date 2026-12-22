@@ -1,7 +1,8 @@
 use std::{
     collections::{HashMap, hash_map::Entry},
+    fmt,
     fs::{self, File},
-    io, mem,
+    io, iter, mem,
     path::{Path, PathBuf},
 };
 
@@ -13,7 +14,6 @@ use crate::{
     input::{LilaVariant, RawGame},
     month::Month,
     output::{Game, GameColumns, Speed},
-    partition::PartitionKey,
     players::Players,
 };
 
@@ -79,7 +79,7 @@ impl Games {
             let Some(game) = convert(raw, players) else {
                 continue;
             };
-            let key = partition_key(&game)?;
+            let key = PartitionKey::of(&game)?;
             let partition = match self.partitions.entry(key) {
                 Entry::Occupied(entry) => entry.into_mut(),
                 Entry::Vacant(entry) => entry.insert(Partition::open(&self.out, key)?),
@@ -119,12 +119,62 @@ fn convert(_raw: RawGame, _players: &mut Players) -> Option<Game> {
     todo!()
 }
 
-fn partition_key(game: &Game) -> anyhow::Result<PartitionKey> {
-    Ok(PartitionKey {
-        month: Month::from_date_time(game.last_move).context("last move before 1970")?,
-        variant: game.variant,
-        speed: game.speed,
-    })
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct PartitionKey {
+    pub month: Month,
+    pub variant: LilaVariant,
+    pub speed: Speed,
+}
+
+impl PartitionKey {
+    fn of(game: &Game) -> anyhow::Result<PartitionKey> {
+        Ok(PartitionKey {
+            month: Month::from_date_time(game.last_move).context("last move before 1970")?,
+            variant: game.variant,
+            speed: game.speed,
+        })
+    }
+
+    fn all_until(until: Month) -> impl Iterator<Item = PartitionKey> {
+        iter::successors(Month::from_year_month(2013, 1), |month| month.next())
+            .take_while(move |&month| month <= until)
+            .flat_map(|month| {
+                LilaVariant::ALL.iter().flat_map(move |&variant| {
+                    Speed::ALL.iter().map(move |&speed| PartitionKey {
+                        month,
+                        variant,
+                        speed,
+                    })
+                })
+            })
+    }
+
+    pub fn first_missing(out: &Path, until: Month) -> io::Result<Option<PartitionKey>> {
+        for key in PartitionKey::all_until(until) {
+            if !key.exists(out)? {
+                return Ok(Some(key));
+            }
+        }
+        Ok(None)
+    }
+
+    fn dir(&self, out: &Path) -> PathBuf {
+        out.join("games")
+            .join(self.variant.as_str())
+            .join(self.speed.as_str())
+            .join(format!("year={:04}", self.month.year()))
+            .join(format!("month={:02}", self.month.month_of_year()))
+    }
+
+    fn exists(&self, out: &Path) -> io::Result<bool> {
+        self.dir(out).try_exists()
+    }
+}
+
+impl fmt::Display for PartitionKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.dir(Path::new("")).display().fmt(f)
+    }
 }
 
 enum Partition {
