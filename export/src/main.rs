@@ -25,7 +25,9 @@ use crate::{
     players::Players,
 };
 
-const GRACE_DAYS: i64 = 22;
+const GRACE_MILLIS: i64 = 22 * 24 * 60 * 60 * 1000;
+
+const BATCH_SIZE: usize = 1000;
 
 #[derive(Parser)]
 struct Args {
@@ -83,13 +85,15 @@ impl Args {
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
 
+    // Until --until, at most today minus grace period
     let latest = Month::from_date_time(DateTime::from_millis(
-        DateTime::now().timestamp_millis() - GRACE_DAYS * 24 * 60 * 60 * 1000,
+        DateTime::now().timestamp_millis() - GRACE_MILLIS,
     ))
     .and_then(Month::prev)
     .context("no month to export")?;
     let until = args.until.map_or(latest, |until| until.min(latest));
 
+    // Find the first missing month in the output directory
     let Some(first_missing) =
         PartitionKey::first_missing(&args.out, until).context("failed to scan --out")?
     else {
@@ -98,10 +102,13 @@ fn main() -> anyhow::Result<()> {
     };
     println!("exporting from {first_missing} until {until}");
 
+    // TODO: Players
     let players = args.load_players().context("failed to load --players")?;
 
+    // Database connection
     let db = args.db_client()?;
 
+    // Load users
     let mut users = HashMap::new();
     for row in db
         .default_database()
@@ -116,19 +123,36 @@ fn main() -> anyhow::Result<()> {
         }
     }
 
-    for row in db
+    let scan_from =
+        DateTime::from_millis(first_missing.month.start().timestamp_millis() - GRACE_MILLIS);
+    let scan_until = until.next().context("month overflow")?.start();
+    println!("scanning games created from {scan_from} until {scan_until}");
+
+    // Scan games
+    let mut batch = Vec::with_capacity(BATCH_SIZE);
+    let mut scanned = 0;
+    for game in db
         .default_database()
         .unwrap_or_else(|| db.database("lichess"))
         .collection::<RawGame>("game5")
-        .find(Document::new())
+        .find(doc! { "ca": { "$gte": scan_from, "$lt": scan_until } })
+        .sort(doc! { "ca": 1 })
+        .batch_size(BATCH_SIZE as u32)
         .run()?
     {
-        let row = row?;
-        println!("{}", row.id);
+        batch.push(game?);
+        if batch.len() >= BATCH_SIZE {
+            process_batch(&batch);
+            scanned += batch.len();
+            batch.clear();
+        }
     }
+    process_batch(&batch);
+    scanned += batch.len();
+    println!("scanned {scanned} games");
 
+    // Commit players
     let mut player_columns: PlayerColumns = players.export(|user_id| users.get(user_id)).collect();
-
     let player_file = File::create("player.parquet")?;
     let mut writer = ArrowWriter::try_new(
         player_file,
@@ -140,3 +164,5 @@ fn main() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+fn process_batch(_batch: &[RawGame]) {}

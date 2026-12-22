@@ -36,6 +36,15 @@ impl Month {
         (self.since_epoch % 12) + 1
     }
 
+    pub fn start(self) -> DateTime {
+        DateTime::builder()
+            .year(self.year() as i32)
+            .month(self.month_of_year() as u8)
+            .day(1)
+            .build()
+            .expect("valid month")
+    }
+
     pub fn prev(self) -> Option<Month> {
         Some(Month {
             since_epoch: self.since_epoch.checked_sub(1)?,
