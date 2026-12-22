@@ -1,9 +1,9 @@
 use anyhow::bail;
 use mongodb::bson::{self, DateTime, Document, doc};
 use serde::Deserialize;
-use shakmaty::fen::Fen;
+use shakmaty::{ByColor, fen::Fen};
 
-use crate::input::{Clock, DrawOffers, GameId, UserId};
+use crate::input::{Clock, DrawOffers, GameId, UserId, draw_offers::DRAW_OFFERS_RECORDED_SINCE};
 
 #[derive(Debug, Deserialize)]
 #[serde(try_from = "i32")]
@@ -170,6 +170,16 @@ pub struct RawGame {
 }
 
 impl RawGame {
+    pub fn draw_offers_by_color(&self) -> Option<ByColor<Vec<Ply>>> {
+        (self.start >= DRAW_OFFERS_RECORDED_SINCE).then(|| {
+            ByColor::new_with(|color| {
+                self.draw_offers
+                    .as_ref()
+                    .map_or_else(Vec::new, |offers| offers.by_color(color, self.start_ply))
+            })
+        })
+    }
+
     pub fn projection() -> Document {
         doc! {
             "ca": 1,
