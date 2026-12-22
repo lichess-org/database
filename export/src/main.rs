@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fs::File, path::PathBuf};
+use std::{collections::HashMap, fs::File, io, path::PathBuf};
 
 use anyhow::{Context as _, ensure};
 use arrow::{array::AsArray as _, datatypes::UInt32Type};
@@ -27,46 +27,42 @@ struct Args {
     #[clap(long, default_value = "mongodb://localhost/lichess")]
     db: String,
     #[clap(long)]
-    players: Option<PathBuf>,
-    #[clap(long, conflicts_with = "players")]
-    no_players: bool,
+    out: PathBuf,
 }
 
 impl Args {
     fn load_players(&self) -> anyhow::Result<Players> {
-        ensure!(
-            self.players.is_some() || self.no_players,
-            "must specify --players or --no-players",
-        );
-
         let mut players = Players::new();
 
-        if let Some(path) = &self.players {
-            let file = File::open(path).context("failed to open --players")?;
-            let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
-            let mask = ProjectionMask::columns(builder.parquet_schema(), ["id", "name"]);
-            let reader = builder.with_projection(mask).build()?;
-            for batch in reader {
-                let batch = batch?;
-                let id = batch
-                    .column_by_name("id")
-                    .context("missing id column")?
-                    .as_primitive::<UInt32Type>();
-                let name = batch
-                    .column_by_name("name")
-                    .context("missing name column")?
-                    .as_string::<i32>();
-                for (id, name) in id.values().iter().zip(name.iter()) {
-                    let id = PlayerId(*id);
-                    let user_id = UserId::from(name.context("null name")?);
-                    ensure!(
-                        players.assign_id(&user_id) == id,
-                        "inconsistent player id {} for {}",
-                        u32::from(id),
-                        user_id.as_str()
-                    );
+        match File::open(self.out.join("players.parquet")) {
+            Ok(file) => {
+                let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
+                let mask = ProjectionMask::columns(builder.parquet_schema(), ["id", "name"]);
+                let reader = builder.with_projection(mask).build()?;
+                for batch in reader {
+                    let batch = batch?;
+                    let id = batch
+                        .column_by_name("id")
+                        .context("missing id column")?
+                        .as_primitive::<UInt32Type>();
+                    let name = batch
+                        .column_by_name("name")
+                        .context("missing name column")?
+                        .as_string::<i32>();
+                    for (id, name) in id.values().iter().zip(name.iter()) {
+                        let id = PlayerId(*id);
+                        let user_id = UserId::from(name.context("null name")?);
+                        ensure!(
+                            players.assign_id(&user_id) == id,
+                            "inconsistent player id {} for {}",
+                            u32::from(id),
+                            user_id.as_str()
+                        );
+                    }
                 }
             }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.into()),
         }
 
         Ok(players)
