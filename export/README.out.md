@@ -123,12 +123,14 @@ Number of half-moves played in the game.
 ### `draw_offers` (*uint16[] | null*)
 
 Turns, between 0 and `plies` (inclusive), where the player to move offered
-a draw.
+a draw. `plies` itself stands for an offer in the final position, with no
+further move.
 
-Draw offers during the opponents turn are normalized to have occured one turn
+Draw offers during the opponent's turn are normalized to have occurred one turn
 earlier.
 
-Null for games where Lichess has not historically recorded draw offers.
+Null for games before 2021-03-13, where Lichess has not historically recorded
+draw offers. Empty if there were none.
 
 ### `issues` (*string[]*)
 
