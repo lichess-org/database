@@ -89,8 +89,7 @@ One of: `standard` (normal chess), `chess960`, `kingOfTheHill`,
 
 ### `speed` (*string*)
 
-Category derived from the time control. For standard chess, each
-speed also has a distinct rating category.
+Category derived from the time control.
 
 | `clock_initial + 40 * clock_increment` | `speed` |
 | --- | --- |
@@ -100,6 +99,14 @@ speed also has a distinct rating category.
 | 480 to 1499 | `rapid` |
 | 1500 to 21599 | `classical` |
 | | `correspondence` |
+
+In standard chess each speed also has its own rating category. However, the
+mapping and rating categories have changed over time:
+
+- Until 2017-12-02, `rapid` games were rated as classical.
+- Until 2015-04-25, rating categories were based on
+  `clock_initial + 30 * clock_increment`. For example, 5+5 was rated as blitz.
+- Until December 2014, `correspondence` games were rated as classical.
 
 ### `arena_id`, `swiss_id` (*string | null*)
 
