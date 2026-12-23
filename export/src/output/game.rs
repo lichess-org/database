@@ -88,7 +88,7 @@ impl Issue {
     }
 }
 
-pub const ROW_GROUP_SIZE: usize = 1 << 20;
+const ROW_GROUP_SIZE: usize = 1 << 20;
 
 pub struct Game {
     pub id: GameId,

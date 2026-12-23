@@ -20,12 +20,14 @@ use crate::{
     input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
     issues,
     month::Month,
-    output::{Game, GameColumns, ROW_GROUP_SIZE, Termination},
+    output::{Game, GameColumns, Termination},
     players::{Players, PlayersFingerprint},
     replay,
 };
 
 const MIN_ROUTE_THRESHOLD: usize = 100_000;
+
+const WRITE_BATCH_SIZE: usize = 1 << 14;
 
 const MAX_FILE_SIZE: usize = 1 << 30;
 
@@ -426,15 +428,15 @@ impl Partition {
 
     fn push(&mut self, game: &Game) -> anyhow::Result<()> {
         self.buffer.push(game);
-        if self.buffer.len() >= ROW_GROUP_SIZE {
-            self.target.write_row_group(&mut self.buffer)?;
+        if self.buffer.len() >= WRITE_BATCH_SIZE {
+            self.target.write(&mut self.buffer)?;
         }
         Ok(())
     }
 
     fn close(mut self) -> anyhow::Result<()> {
         if !self.buffer.is_empty() {
-            self.target.write_row_group(&mut self.buffer)?;
+            self.target.write(&mut self.buffer)?;
         }
         self.target.commit()
     }
@@ -464,7 +466,7 @@ impl Target {
         })
     }
 
-    fn write_row_group(&mut self, buffer: &mut GameColumns) -> anyhow::Result<()> {
+    fn write(&mut self, buffer: &mut GameColumns) -> anyhow::Result<()> {
         let writer = match &mut self.writer {
             Some(writer) => writer,
             None => {
@@ -481,8 +483,7 @@ impl Target {
             }
         };
         writer.write(&buffer.take_record_batch())?;
-        writer.flush()?;
-        if writer.bytes_written() >= MAX_FILE_SIZE {
+        if writer.in_progress_rows() == 0 && writer.bytes_written() >= MAX_FILE_SIZE {
             self.finish_file()?;
         }
         Ok(())
