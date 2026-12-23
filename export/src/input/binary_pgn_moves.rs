@@ -17,10 +17,9 @@ impl BinaryPgnMoves {
     pub fn decode(&self, plies: u16) -> anyhow::Result<Vec<San>> {
         let mut sans = Vec::with_capacity(usize::from(plies));
         let mut bytes = &self.0[..];
-        while sans.len() < usize::from(plies) {
-            let &b1 = bytes.first().with_context(|| {
-                format!("binary pgn ends after {} of {plies} plies", sans.len())
-            })?;
+        while sans.len() < usize::from(plies)
+            && let Some(&b1) = bytes.first()
+        {
             let (san, len) = match b1 >> 6 {
                 0 => (simple_pawn(b1), 1),
                 1 => (simple_piece(b1, byte(bytes, 1)?)?, 2),
@@ -212,13 +211,13 @@ mod tests {
         );
         assert_eq!(decode(&bytes, 2), ["e4", "Nf3"]);
         assert_eq!(decode(&[], 0), Vec::<String>::new());
+        assert_eq!(decode(&[], 1), Vec::<String>::new());
+        assert_eq!(decode(&[pos("e4")], 10), ["e4"]);
     }
 
     #[test]
     fn test_invalid() {
         let decode = |bytes: &[u8]| BinaryPgnMoves(bytes.into()).decode(10);
-        assert!(decode(&[]).is_err());
-        assert!(decode(&[pos("e4")]).is_err());
         assert!(decode(&[(1 << 6) + pos("f3")]).is_err());
         assert!(decode(&[(1 << 6) + pos("f3"), 0]).is_err());
         assert!(decode(&[(1 << 6) + pos("f3"), (4 << 5) + (3 << 3)]).is_err());

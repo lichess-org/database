@@ -195,6 +195,7 @@ Values so far:
 | issue | known periods | description |
 | --- | --- | --- |
 | `illegal_move` | 2014-03 to 2016-08 | The game contains an illegal move. `moves` stops before it. |
+| `missing_moves` | 2013-01-17 | Fewer moves are stored than were played. `moves` stops at the first gap. |
 | `self_play` | 2013-12 to 2016-02, 2020-06 | Both players are the same account. |
 | `moves_after_end` | 2021-02-09, 2021-03-12 | Moves were played after the game had already ended. `moves` stops at the end of the game, except after a draw by insufficient material. |
 | `result_wrong` | 2016-06-11, 2021-02-09, 2021-03-08, 2021-03-12 | `result` contradicts the final position. |

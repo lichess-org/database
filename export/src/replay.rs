@@ -28,10 +28,14 @@ impl ReplayMove for Move {
 pub fn replay<M: ReplayMove>(
     mut pos: VariantPosition,
     moves: &[M],
+    plies: u16,
     result: KnownOutcome,
 ) -> Replayed {
     let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
     let mut issues = Vec::new();
+    if moves.len() < usize::from(plies) {
+        issues.push(Issue::MissingMoves);
+    }
     for m in moves {
         if pos.is_insufficient_material() {
             push_once(&mut issues, Issue::MovesAfterEnd);
@@ -117,7 +121,11 @@ mod tests {
     }
 
     fn issues(variant: Variant, moves: &[&str], result: KnownOutcome) -> Vec<Issue> {
-        replay(VariantPosition::new(variant), &sans(moves), result).issues
+        replay_all(VariantPosition::new(variant), &sans(moves), result).issues
+    }
+
+    fn replay_all(pos: VariantPosition, moves: &[San], result: KnownOutcome) -> Replayed {
+        replay(pos, moves, moves.len() as u16, result)
     }
 
     const WHITE: KnownOutcome = KnownOutcome::Decisive {
@@ -148,6 +156,18 @@ mod tests {
     }
 
     #[test]
+    fn test_missing_moves() {
+        let replay = |moves: &[&str]| {
+            super::replay(VariantPosition::new(Variant::Chess), &sans(moves), 4, WHITE)
+        };
+        assert_eq!(replay(&["e4", "e5", "Nf3", "Nc6"]).issues, []);
+        assert_eq!(replay(&["e4", "e5", "Nf3"]).issues, [Issue::MissingMoves]);
+        let gap = replay(&["e4", "e5", "Nc6"]);
+        assert_eq!(gap.issues, [Issue::MissingMoves, Issue::IllegalMove]);
+        assert_eq!(gap.moves, replay(&["e4", "e5"]).moves);
+    }
+
+    #[test]
     fn test_moves_after_insufficient_material() {
         let start = VariantPosition::from_setup(
             Variant::Chess,
@@ -159,7 +179,7 @@ mod tests {
         )
         .unwrap();
         let moves = sans(&["Ng3", "Kb8", "Nf5"]);
-        let replayed = replay(start.clone(), &moves, KnownOutcome::Draw);
+        let replayed = replay_all(start.clone(), &moves, KnownOutcome::Draw);
         assert_eq!(replayed.issues, [Issue::MovesAfterEnd]);
 
         let mut pos = start;
@@ -176,11 +196,11 @@ mod tests {
     fn test_lenient_like_scalachess() {
         let pos = VariantPosition::new(Variant::Chess);
         assert_eq!(
-            replay(pos.clone(), &sans(&["e4", "d5", "d5"]), WHITE).issues,
+            replay_all(pos.clone(), &sans(&["e4", "d5", "d5"]), WHITE).issues,
             []
         );
         assert_eq!(
-            replay(
+            replay_all(
                 pos,
                 &sans(&["e4", "e5", "Nc3", "Nc6", "Ne2", "Nf6", "g3", "Ng4", "Ng1"]),
                 WHITE

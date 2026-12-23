@@ -61,6 +61,7 @@ impl Termination {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Issue {
     IllegalMove,
+    MissingMoves,
     SelfPlay,
     MovesAfterEnd,
     ResultWrong,
@@ -75,6 +76,7 @@ impl Issue {
     pub fn as_str(self) -> &'static str {
         match self {
             Issue::IllegalMove => "illegal_move",
+            Issue::MissingMoves => "missing_moves",
             Issue::SelfPlay => "self_play",
             Issue::MovesAfterEnd => "moves_after_end",
             Issue::ResultWrong => "result_wrong",

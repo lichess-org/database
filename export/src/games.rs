@@ -252,12 +252,12 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
     let result = KnownOutcome::from_winner(raw.winner());
     let pos = raw.initial_position()?;
     let fen = exported_fen(raw.variant, &pos);
+    let plies = raw.plies()?;
     let replayed = match raw.moves()? {
-        Moves::Sans(sans) => replay::replay(pos, &sans, result),
-        Moves::Huffman(moves) => replay::replay(pos, &moves, result),
+        Moves::Sans(sans) => replay::replay(pos, &sans, plies, result),
+        Moves::Huffman(moves) => replay::replay(pos, &moves, plies, result),
     };
     let clock_history = raw.clock_history()?;
-    let plies = raw.plies()?;
     let cutoff = month.cutoff().context("month overflow")?;
     let analysis = raw
         .analysis
@@ -778,7 +778,7 @@ mod tests {
             })
             .collect();
         assert!(
-            replay::replay(initial.clone(), &moves, game.result).moves == game.moves,
+            replay::replay(initial.clone(), &moves, game.plies, game.result).moves == game.moves,
             "{id} moves"
         );
 
