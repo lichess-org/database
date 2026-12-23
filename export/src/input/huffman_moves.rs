@@ -16,7 +16,10 @@ impl From<Binary> for HuffmanMoves {
 }
 
 impl HuffmanMoves {
+    const MAX_PLIES: u16 = 600;
+
     pub fn decode(&self, plies: u16) -> anyhow::Result<Vec<Move>> {
+        let plies = plies.min(Self::MAX_PLIES);
         let mut reader = BitReader {
             bytes: &self.0,
             pos: 0,
@@ -579,6 +582,13 @@ mod tests {
             decode(&hex("0019fe0e"), 11).unwrap(),
             "e4 e5 Nf3 Nf6 Nxe5 Qe7 Nf3 Qxe4+ Be2 Bc5"
         );
+    }
+
+    #[test]
+    fn test_max_plies() {
+        let bytes = hex(&"d8d35b1a6b634d6c69ad8d35b1a6b634d6c69a".repeat(20));
+        let moves = decode(&bytes, 640).unwrap();
+        assert_eq!(moves, ["Nf3 Nf6 Ng1 Ng8"; 150].join(" "));
     }
 
     #[test]
