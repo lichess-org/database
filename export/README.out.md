@@ -272,9 +272,9 @@ significant bit. The resulting bits fill each byte from the least significant to
 the most significant bit. A final 1 bit marks the end, and the last byte is
 padded with 0 bits.
 
-For example, 1. e4 in the standard starting position is the piece index 12 out
-of 16 (4 bits: 0, 0, 1, 1), followed by the target index 1 out of 2 (1 bit: 1)
-and the end marker (1), giving the single byte `0b00111100`.
+For example, 1. d4 in the standard starting position is the piece index 11 out
+of 16 (4 bits: 1, 1, 0, 1), followed by the target index 1 out of 2 (1 bit: 1)
+and the end marker (1), giving the single byte `0b00111011`.
 
 Implementations are available in
 [python-chess](https://python-chess.readthedocs.io/en/latest/core.html#chess.Board.unpack_variation)
