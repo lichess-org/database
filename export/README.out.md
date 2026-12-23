@@ -156,7 +156,19 @@ additional tournament points in case of a win.
 
 ### `fen` (*string | null*)
 
-todo
+The initial position of the game, as X-FEN, e.g.,
+`nnqrbbkr/pppppppp/8/8/8/8/PPPPPPPP/NNQRBBKR w KQkq - 0 1`.
+
+Null for the standard chess starting position (in `standard` and `chess960`
+games).
+
+`threeCheck` games additionally include the numbers of remaining checks that
+white and black need to deliver, e.g.,
+`rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3+3 0 1`.
+
+`crazyhouse` games additionally include the pieces in hand (usually `[]`)
+and track promoted pieces with `~` (usually none), e.g.,
+`rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1`.
 
 ### `plies` (*uint16*)
 
