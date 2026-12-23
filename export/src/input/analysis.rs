@@ -100,6 +100,8 @@ fn parse_eval(info: &str, white_to_move: bool) -> anyhow::Result<Eval> {
 
 #[cfg(test)]
 mod tests {
+    use mongodb::bson::{self, Bson};
+
     use super::*;
 
     fn analysis(start_ply: u16, init: Option<&str>, data: &str) -> anyhow::Result<Analysis> {
@@ -145,6 +147,25 @@ mod tests {
         assert!(analysis(0, None, "1,2,3,4,5").is_err());
         assert!(analysis(0, None, "1,2,3,4,,").is_ok());
         assert!(analysis(0, None, ",99999").is_err());
+    }
+
+    #[test]
+    fn test_start_ply() {
+        let start_ply = |ply: Bson| {
+            bson::deserialize_from_document::<RawAnalysis>(doc! {
+                "_id": "6xMFbabp",
+                "ply": ply,
+                "date": DateTime::from_millis(0),
+                "data": "5",
+            })
+            .map(|analysis| analysis.start_ply)
+        };
+        assert_eq!(start_ply(Bson::Int32(1)).unwrap(), Ply(1));
+        assert_eq!(start_ply(Bson::Int64(1)).unwrap(), Ply(1));
+        assert_eq!(start_ply(Bson::Double(1.0)).unwrap(), Ply(1));
+        assert!(start_ply(Bson::Double(1.5)).is_err());
+        assert!(start_ply(Bson::Int32(-1)).is_err());
+        assert!(start_ply(Bson::Int32(65_536)).is_err());
     }
 
     #[test]

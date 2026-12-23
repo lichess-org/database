@@ -144,7 +144,18 @@ impl TryFrom<i32> for LilaVariant {
 }
 
 #[derive(Debug, Default, Deserialize, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(try_from = "f64")]
 pub struct Ply(pub u16);
+
+impl TryFrom<f64> for Ply {
+    type Error = anyhow::Error;
+
+    fn try_from(value: f64) -> anyhow::Result<Ply> {
+        let ply = value as u16;
+        ensure!(f64::from(ply) == value, "invalid ply: {value}");
+        Ok(Ply(ply))
+    }
+}
 
 #[derive(Debug, Deserialize)]
 pub struct RawGame {
