@@ -78,6 +78,7 @@ of 2015:
 ```sql
 INSTALL httpfs;
 LOAD httpfs;
+
 SELECT
     white.name AS white,
     black.name AS black,
@@ -226,21 +227,21 @@ draw offers. Empty if there were none.
 
 Historical known issues that *may* affect the game. Depending on your use-case,
 you might want to conservatively skip all games with non-empty issue lists.
-Values so far:
+Issues can affect games from any time. Values so far, each with one example:
 
-| issue | known periods | description |
+| issue | example | description |
 | --- | --- | --- |
-| `illegal_move` | 2014-03 to 2016-08 | The game contains an illegal move. `moves` stops before it. |
-| `missing_moves` | 2013-01-17, 2013-09-17, and games with more than 600 plies before 2018-02 | Fewer moves are stored than were played. `moves` stops at the first gap. Not all such games can be detected. |
-| `self_play` | 2013-12 to 2016-02, 2020-06 | Both players are the same account. |
-| `moves_after_end` | 2021-02-09, 2021-03-12 | Moves were played after the game had already ended. `moves` stops at the end of the game, except after a draw by insufficient material. |
-| `result_wrong` | 2016-06-11, 2021-02-09, 2021-03-08, 2021-03-12 | `result` contradicts the final position. |
-| `result_suspect` | 2021-03-08, 2021-03-12 | `result` may be wrong, because the game ended by time forfeit or abandonment during a server outage. |
-| `fen_castling_wrong` | 2023-11-11, 2023-11-12 | The castling rights in the initial `fen` of a Chess960 game do not match the position of the rooks. |
-| `last_move_fallback` | 2013-12-12 | The time of the last move is unknown. `last_move` is set to `start` instead. |
-| `rating_suspect` | 2022-12-23 09:19 to 09:25 UTC | Some ratings were recorded incorrectly. |
-| `eval_wrong` | 2016-12-09 | Nearly all evaluations are stuck at the same mate distance. |
-| `eval_suspect` | analysed 2020-07-31 to 2020-08-15, or 2020-11-29 to 2020-12-27 | Variant game analysed while evaluations were unreliable: first in the opening, later because of using a neural network for standard chess (does not affect Chess960). |
+| `illegal_move` | [`ltf2weck`](https://lichess.org/ltf2weck) (2013-01-08) | The game contains an illegal move. `moves` stops before it. |
+| `missing_moves` | [`1BDZ4S6c`](https://lichess.org/1BDZ4S6c) (2015-05-21) | Fewer moves are stored than were played. `moves` stops at the first gap. Not all such games can be detected. |
+| `self_play` | [`wZmDf21B`](https://lichess.org/wZmDf21B) (2014-12-04) | Both players are the same account. |
+| `moves_after_end` | [`NrLq6epH`](https://lichess.org/NrLq6epH) (2014-12-25) | Moves were played after the game had already ended. `moves` stops at the end of the game, except after a draw by insufficient material. |
+| `result_wrong` | [`fn42iwjc`](https://lichess.org/fn42iwjc) (2013-01-01) | `result` contradicts the final position. |
+| `result_suspect` | [`lTs9Ia8d`](https://lichess.org/lTs9Ia8d) (2021-03-12) | `result` may be wrong, because the game ended by time forfeit or abandonment during a server outage (2021-03-08 06:51 to 06:56 UTC, or 2021-03-12 07:02 to 07:07 UTC). |
+| `fen_castling_wrong` | [`jGXssOGn`](https://lichess.org/jGXssOGn) (2023-11-11) | The castling rights in the initial `fen` of a Chess960 game do not match the position of the rooks. |
+| `last_move_fallback` | [`b379ui8i`](https://lichess.org/b379ui8i) (2013-12-12) | The time of the last move is unknown. `last_move` is set to `start` instead. |
+| `rating_suspect` | [`LTsSBxOG`](https://lichess.org/LTsSBxOG) (2022-12-23) | Some ratings were recorded incorrectly in games started on 2022-12-23 from 09:19 to 09:25 UTC. |
+| `eval_wrong` | [`zScvp5w0`](https://lichess.org/zScvp5w0) (2016-12-09) | Nearly all evaluations are stuck at the same mate distance. |
+| `eval_suspect` | [`gU2jExBi`](https://lichess.org/gU2jExBi) (2020-12-09) | Variant game analysed while evaluations were unreliable: from 2020-07-31 to 2020-08-15 in the opening, or from 2020-11-29 to 2020-12-27 because of using a neural network for standard chess (does not affect Chess960). |
 
 ### `moves` (*binary*)
 
