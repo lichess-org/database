@@ -7,6 +7,7 @@ use std::{
 use anyhow::Context as _;
 use clap::Parser;
 use mongodb::bson::DateTime;
+use tikv_jemallocator::Jemalloc;
 
 mod games;
 mod input;
@@ -24,6 +25,9 @@ use crate::{
     month::Month,
     players::Players,
 };
+
+#[global_allocator]
+static GLOBAL: Jemalloc = Jemalloc;
 
 const BATCH_SIZE: usize = 1000;
 
