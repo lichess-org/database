@@ -198,7 +198,7 @@ elements.
 For each move, this is the player's remaining time before the move, minus the
 remaining time after the move, plus the increment. There is no increment for
 players who berserked, or for a move that ends the game. Remaining times are
-rounded to full seconds and compensated for network lag.
+compensated for network lag and rounded to full seconds.
 
 The last element is the time spent on the final turn, without making a move,
 e.g., before resigning or running out of time. It is null if the game was ended
@@ -217,10 +217,11 @@ Caveats:
 * Players can give their opponent additional time, which can lower the effective
   move times, and even make them negative.
 * Games with a `clock_initial` of 0 really start with the increment, but at
-  least 3 seconds, on the clock. The first move time is lower by that amount.
+  least 3 seconds, on the clock. The first effective move time is lower by that
+  amount.
 
-Null for correspondence games, and for older games (before April 2017) without
-recorded clocks.
+Null for correspondence games, and for older games (before April 2017) where
+move times were not historically recorded.
 
 ## Players
 
