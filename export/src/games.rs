@@ -79,7 +79,7 @@ impl Games {
 
     fn route(&mut self, watermark: DateTime, players: &mut Players) -> anyhow::Result<()> {
         self.unordered
-            .sort_unstable_by_key(|game| (game.last_move, game.id));
+            .sort_unstable_by_key(|game| (game.last_move(), game.id));
 
         while self.next_close <= self.until {
             let boundary = self.next_close.next().context("month overflow")?;
@@ -110,14 +110,14 @@ impl Games {
     fn route_until(&mut self, until: DateTime, players: &mut Players) -> anyhow::Result<()> {
         let ready = self
             .unordered
-            .partition_point(|game| game.last_move < until);
+            .partition_point(|game| game.last_move() < until);
         for raw in self.unordered.drain(..ready) {
             if matches!(raw.status, LilaStatus::Created | LilaStatus::Started) {
                 self.unfinished.push(raw.id);
                 continue;
             }
             let id = raw.id;
-            let month = Month::from_date_time(raw.last_move)
+            let month = Month::from_date_time(raw.last_move())
                 .with_context(|| format!("last move of game {id} out of range"))?;
             if month < self.next_close {
                 continue;
@@ -292,7 +292,7 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         result,
         termination,
         start: truncate_to_seconds(raw.start),
-        last_move: truncate_to_seconds(raw.last_move),
+        last_move: truncate_to_seconds(raw.last_move()),
         clock: raw.clock,
         fen,
         plies,
@@ -679,7 +679,7 @@ mod tests {
 
     fn check_like_pgn_export(raw: RawGame, pgn: &Pgn, expected: &NotInPgn) {
         let id = expected.id;
-        let month = Month::from_date_time(raw.last_move).unwrap();
+        let month = Month::from_date_time(raw.last_move()).unwrap();
         let mut players = Players::load(Path::new(""), PlayersFingerprint::default()).unwrap();
         let game = convert(raw, month, &mut players).unwrap().unwrap();
 

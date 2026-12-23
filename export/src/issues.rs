@@ -26,6 +26,9 @@ pub fn detect(
     if fen_castling_wrong(raw) {
         issues.push(Issue::FenCastlingWrong);
     }
+    if raw.moved_at.is_none() {
+        issues.push(Issue::LastMoveFallback);
+    }
     if rating_suspect(raw) {
         issues.push(Issue::RatingSuspect);
     }
@@ -118,7 +121,7 @@ fn result_suspect(raw: &RawGame, plies: u16, clock_history: Option<&ByColor<Vec<
         + i64::from(clock.increment_seconds) * i64::from(plies))
         * 1000;
     let end = DateTime::from_millis(
-        raw.last_move.timestamp_millis()
+        raw.last_move().timestamp_millis()
             + clock_history
                 .and_then(|history| final_turn_millis(raw, plies, history))
                 .unwrap_or(max_remaining_millis)
@@ -126,7 +129,7 @@ fn result_suspect(raw: &RawGame, plies: u16, clock_history: Option<&ByColor<Vec<
     );
     OUTAGES
         .iter()
-        .any(|outage| raw.start < outage.end && raw.last_move < outage.end && end >= outage.start)
+        .any(|outage| raw.start < outage.end && raw.last_move() < outage.end && end >= outage.start)
 }
 
 fn final_turn_millis(raw: &RawGame, plies: u16, history: &ByColor<Vec<Centis>>) -> Option<i64> {
@@ -155,6 +158,24 @@ mod tests {
         };
         game.extend(fields);
         bson::deserialize_from_document(game).unwrap()
+    }
+
+    #[test]
+    fn test_last_move_fallback() {
+        let issues = |raw: &RawGame| {
+            let user_ids = ByColor {
+                white: &UserId::from("white"),
+                black: &UserId::from("black"),
+            };
+            detect(raw, 40, user_ids, None, None, Vec::new())
+        };
+        let mut raw = raw_game(doc! {
+            "ca": DateTime::parse_rfc3339_str("2013-12-12T11:17:42Z").unwrap(),
+            "ua": DateTime::parse_rfc3339_str("2013-12-12T11:40:00Z").unwrap(),
+        });
+        assert_eq!(issues(&raw), []);
+        raw.moved_at = None;
+        assert_eq!(issues(&raw), [Issue::LastMoveFallback]);
     }
 
     #[test]

@@ -141,11 +141,13 @@ One of: `Normal`, `Time forfeit`, `Abandoned`, `Rules infraction`,
 
 ### `start` (*timestamp*)
 
-Start of the game, in milliseconds since the Unix epoch, truncated to full seconds.
+Start of the game, in milliseconds since the Unix epoch, truncated to full
+seconds.
 
 ### `last_move` (*timestamp*)
 
-Last move played, in milliseconds since the Unix epoch, truncated to full seconds. This is the sort key of the individual parquet files.
+Last move played, in milliseconds since the Unix epoch, truncated to full
+seconds. This is the sort key of the individual parquet files.
 
 ### `clock_initial` (*uint32 | null*), `clock_increment` (*uint16 | null*)
 
@@ -205,12 +207,13 @@ Values so far:
 | issue | known periods | description |
 | --- | --- | --- |
 | `illegal_move` | 2014-03 to 2016-08 | The game contains an illegal move. `moves` stops before it. |
-| `missing_moves` | 2013-01-17 | Fewer moves are stored than were played. `moves` stops at the first gap. |
+| `missing_moves` | 2013-01-17, 2013-09-17 | Fewer moves are stored than were played. `moves` stops at the first gap. Not all such games can be detected. |
 | `self_play` | 2013-12 to 2016-02, 2020-06 | Both players are the same account. |
 | `moves_after_end` | 2021-02-09, 2021-03-12 | Moves were played after the game had already ended. `moves` stops at the end of the game, except after a draw by insufficient material. |
 | `result_wrong` | 2016-06-11, 2021-02-09, 2021-03-08, 2021-03-12 | `result` contradicts the final position. |
 | `result_suspect` | 2021-03-08, 2021-03-12 | `result` may be wrong, because the game ended by time forfeit or abandonment during a server outage. |
 | `fen_castling_wrong` | 2023-11-11, 2023-11-12 | The castling rights in the initial `fen` of a Chess960 game do not match the position of the rooks. |
+| `last_move_fallback` | 2013-12-12 | The time of the last move is unknown. `last_move` is set to `start` instead. |
 | `rating_suspect` | 2022-12-23 09:19 to 09:25 UTC | Some ratings were recorded incorrectly. |
 | `eval_wrong` | 2016-12-09 | Nearly all evaluations are stuck at the same mate distance. |
 | `eval_suspect` | analysed 2020-07-31 to 2020-08-15, or 2020-11-29 to 2020-12-27 | Variant game analysed while evaluations were unreliable: first in the opening, later because of using a neural network for standard chess (does not affect Chess960). |

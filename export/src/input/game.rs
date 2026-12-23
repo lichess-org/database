@@ -153,7 +153,7 @@ pub struct RawGame {
     #[serde(rename = "ca")]
     pub start: DateTime,
     #[serde(rename = "ua")]
-    pub last_move: DateTime,
+    pub moved_at: Option<DateTime>,
     #[serde(rename = "s")]
     pub status: LilaStatus,
     #[serde(rename = "w")]
@@ -209,6 +209,10 @@ impl RawGame {
 
     pub fn player(&self, color: Color) -> &RawPlayer {
         color.fold_wb(&self.white_player, &self.black_player)
+    }
+
+    pub fn last_move(&self) -> DateTime {
+        self.moved_at.unwrap_or(self.start)
     }
 
     pub fn winner(&self) -> Option<Color> {
