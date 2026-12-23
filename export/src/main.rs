@@ -29,7 +29,7 @@ use crate::{
 #[global_allocator]
 static GLOBAL: Jemalloc = Jemalloc;
 
-const BATCH_SIZE: usize = 1000;
+const BATCH_SIZE: usize = 10_000;
 
 #[derive(Parser)]
 struct Args {
