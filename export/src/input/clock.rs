@@ -36,8 +36,7 @@ impl Clock {
             30..180 => Speed::Bullet,
             180..480 => Speed::Blitz,
             480..1500 => Speed::Rapid,
-            1500..21600 => Speed::Classical,
-            _ => Speed::Correspondence,
+            1500.. => Speed::Classical,
         }
     }
 

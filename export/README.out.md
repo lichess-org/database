@@ -45,12 +45,7 @@ analysis for **{ANALYSED_PCT}** of the games.
 The parquet files are organized in directories by chess `variant`
 (**{STANDARD_PCT}** of games are `standard` for normal chess) and `speed`
 category derived from the time control, then hive-partitioned by `year` and
-`month` (UTC) of the last move of the game. For example, to select all standard
-blitz games:
-
-```sql
-SELECT * FROM 'games/standard/blitz/**/*.parquet'
-```
+`month` (UTC) of the last move of the game.
 
 Within each partition, the games are sorted by the `last_move`
 timestamp.
@@ -75,6 +70,27 @@ can be joined by `{white,black}_player_id`.
 └── players.parquet
 ```
 
+## Example
+
+Using [DuckDB](https://duckdb.org/) to find the top-rated standard blitz games
+of 2015:
+
+```sql
+INSTALL httpfs;
+LOAD httpfs;
+SELECT
+    white.name AS white,
+    black.name AS black,
+    result,
+    'https://lichess.org/game/' || games.id AS url
+FROM 'hf://datasets/nfiekas/rated-chess-games/games/standard/blitz/**/*.parquet' AS games
+JOIN 'hf://datasets/nfiekas/rated-chess-games/players.parquet' AS white ON white.id = white_player_id
+JOIN 'hf://datasets/nfiekas/rated-chess-games/players.parquet' AS black ON black.id = black_player_id
+WHERE year = 2015 AND white_rating >= 2200 AND black_rating >= 2200
+ORDER BY white_rating + black_rating DESC
+LIMIT 10;
+```
+
 ## Games
 
 ### `id` (*string*)
@@ -97,8 +113,8 @@ Category derived from the time control.
 | 30 to 179 | `bullet` |
 | 180 to 479 | `blitz` |
 | 480 to 1499 | `rapid` |
-| 1500 to 21599 | `classical` |
-| | `correspondence` |
+| 1500 or more | `classical` |
+| null | `correspondence` |
 
 In standard chess each speed also has its own rating category. However, the
 mapping and rating categories have changed over time:
@@ -187,8 +203,8 @@ white and black need to deliver, e.g.,
 and track promoted pieces with `~` (usually none), e.g.,
 `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1`.
 
-`horde` games before April 2015 have black playing the horde (the side without
-a king).
+`horde` games until 2015-04-09 have black playing the horde (the side without a
+king).
 
 ### `plies` (*uint16*)
 
@@ -258,6 +274,12 @@ padded with 0 bits.
 For example, 1. e4 in the standard starting position is the piece index 12 out
 of 16 (4 bits: 0, 0, 1, 1), followed by the target index 1 out of 2 (1 bit: 1)
 and the end marker (1), giving the single byte `0b00111100`.
+
+Implementations are available in
+[python-chess](https://python-chess.readthedocs.io/en/latest/core.html#chess.Board.unpack_variation)
+(2.1.0 or later) and
+[shakmaty](https://docs.rs/shakmaty/latest/shakmaty/packed/struct.PackedMoves.html)
+for Rust (0.31.0 or later).
 
 ### `eval_cp` (*(int32 | null)[] | null*), `eval_mate` (*(int16 | null)[] | null*)
 
