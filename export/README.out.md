@@ -170,6 +170,9 @@ white and black need to deliver, e.g.,
 and track promoted pieces with `~` (usually none), e.g.,
 `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1`.
 
+`horde` games before April 2015 have black playing the horde (the side without
+a king).
+
 ### `plies` (*uint16*)
 
 Number of half-moves played in the game.
