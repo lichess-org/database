@@ -122,25 +122,19 @@ impl Players {
         &mut self,
         users: impl IntoIterator<Item = anyhow::Result<(UserId, UserInfo)>>,
     ) -> anyhow::Result<()> {
-        let mut merged = Users::new();
+        self.users.retain(|_, info| info.bot);
+        for info in self.users.values_mut() {
+            *info = UserInfo {
+                bot: true,
+                ..UserInfo::default()
+            };
+        }
         for user in users {
             let (user_id, info) = user?;
             if info != UserInfo::default() || self.is_bot(&user_id) {
-                merged.insert(user_id, info);
+                self.users.insert(user_id, info);
             }
         }
-        for (user_id, info) in &self.users {
-            if info.bot && !merged.contains_key(user_id) {
-                merged.insert(
-                    user_id.clone(),
-                    UserInfo {
-                        bot: true,
-                        ..UserInfo::default()
-                    },
-                );
-            }
-        }
-        self.users = merged;
         Ok(())
     }
 
