@@ -228,7 +228,36 @@ Values so far:
 
 ### `moves` (*binary*)
 
-todo
+The moves of the game, in a compact binary encoding. To decode it, replay the
+game from its initial position (see `variant` and `fen`).
+
+Each move is encoded as a sequence of numbers, using the minimum number of bits
+for the given number of possible values (so none if there is only one):
+
+1. The index of the moving piece among the pieces of the side to move. In
+   `crazyhouse`, there is one more possible value (the last) for drops.
+2. The index of the target square among the pseudo-legal targets of the piece.
+   Castling moves target the rook.
+3. Only for promotions: The new piece type, out of 6 (0 pawn, 1 knight,
+   2 bishop, 3 rook, 4 queen, 5 king).
+
+Drops are instead followed by the piece type, out of 6, and the target square,
+out of 64. Moves that would otherwise not require any bits are encoded as a
+single 0 bit.
+
+Squares (and the pieces on them) are ordered A1, B1, ..., H1, A2, ..., H8.
+Pseudo-legal targets ignore checks and special variant rules, such as compulsory
+captures in `antichess`. For kings on the back rank they include all rooks with
+castling rights, even if castling is not currently possible.
+
+The bits of all numbers are concatenated, each number starting with its least
+significant bit. The resulting bits fill each byte from the least significant to
+the most significant bit. A final 1 bit marks the end, and the last byte is
+padded with 0 bits.
+
+For example, 1. e4 in the standard starting position is the piece index 12 out
+of 16 (4 bits: 0, 0, 1, 1), followed by the target index 1 out of 2 (1 bit: 1)
+and the end marker (1), giving the single byte `0b00111100`.
 
 ### `eval_cp` (*(int32 | null)[] | null*), `eval_mate` (*(int16 | null)[] | null*)
 
