@@ -1,4 +1,39 @@
-# Lichesss: Rated chess games dataset
+---
+pretty_name: Lichess rated chess games
+license: cc0-1.0
+tags:
+- chess
+- games
+- lichess
+configs:
+- config_name: all
+  default: true
+  data_files: games/**/*.parquet
+- config_name: standard
+  data_files: games/standard/**/*.parquet
+- config_name: chess960
+  data_files: games/chess960/**/*.parquet
+- config_name: kingOfTheHill
+  data_files: games/kingOfTheHill/**/*.parquet
+- config_name: threeCheck
+  data_files: games/threeCheck/**/*.parquet
+- config_name: antichess
+  data_files: games/antichess/**/*.parquet
+- config_name: atomic
+  data_files: games/atomic/**/*.parquet
+- config_name: horde
+  data_files: games/horde/**/*.parquet
+- config_name: racingKings
+  data_files: games/racingKings/**/*.parquet
+- config_name: crazyhouse
+  data_files: games/crazyhouse/**/*.parquet
+- config_name: players
+  data_files: players.parquet
+size_categories:
+- {SIZE_CATEGORY}
+---
+
+# Lichess rated chess games
 
 ## Dataset description
 
@@ -7,14 +42,21 @@
 Includes the moves, players, their ratings, thinking time, and Stockfish
 analysis for **{ANALYSED_PCT}** of the games.
 
-The parquet files are hive-partitioned by chess `variant`
-(**{STANDARD_PCT}** of games are `standard` for normal chess),
-`speed` category derived from the time control, and YYYY-MM of the last move
-of the game. Within each partition, the games are sorted by the `last_move`
+The parquet files are organized in directories by chess `variant`
+(**{STANDARD_PCT}** of games are `standard` for normal chess) and `speed`
+category derived from the time control, then hive-partitioned by `year` and
+`month` (UTC) of the last move of the game. For example, to select all standard
+blitz games:
+
+```sql
+SELECT * FROM 'games/standard/blitz/**/*.parquet'
+```
+
+Within each partition, the games are sorted by the `last_move`
 timestamp.
 
-Player names and titles are provided in a separate parquet file which can be
-joined by id.
+Player names and titles are provided in a separate `players.parquet` file which
+can be joined by `{white,black}_player_id`.
 
 ```
 .
