@@ -28,7 +28,7 @@ joined by id.
 │   │   │   ...
 │   │   ├── blitz
 │   │   ...
-│   ├── crazyHouse
+│   ├── crazyhouse
 |   ...
 └── players.parquet
 ```
@@ -112,15 +112,21 @@ At the start of a tournament game, a player may choose to sacrifice half of
 their initial time and the increment in exchange for additional tournament
 points in case of a win.
 
+### `fen` (*string | null*)
+
+todo
+
 ### `plies` (*uint16*)
 
 Number of half-moves played in the game.
 
 ### `draw_offers` (*uint16[] | null*)
 
-List of plies where the player to move offered a draw. 0 for an offer during
-the first move of the game. Draw offers on the opponents turn are normalized
-to have occured one ply later.
+Turns, between 0 and `plies` (inclusive), where the player to move offered
+a draw.
+
+Draw offers during the opponents turn are normalized to have occured one turn
+earlier.
 
 Null for games where Lichess has not historically recorded draw offers.
 

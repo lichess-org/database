@@ -276,7 +276,7 @@ impl RawGame {
 
     pub fn normalized_draw_offers(&self) -> Option<Vec<Ply>> {
         (self.start >= DRAW_OFFERS_RECORDED_SINCE)
-            .then(|| self.draw_offers.normalized_plies(self.start_ply))
+            .then(|| self.draw_offers.normalized_plies(self.start_ply, self.ply))
     }
 
     pub fn projection() -> Document {
