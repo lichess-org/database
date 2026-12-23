@@ -87,10 +87,12 @@ impl Games {
             players
                 .commit(&self.out)
                 .context("failed to write players.parquet")?;
-            self.close_month(self.next_close)?;
+            let closed = self.next_close;
+            self.close_month(closed)?;
             self.next_close = boundary;
             self.commit_state(players)
                 .with_context(|| format!("failed to write state for {}", self.next_close))?;
+            println!("exported {closed}");
         }
 
         self.route_until(watermark, players)

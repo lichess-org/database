@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     iter,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
@@ -30,6 +31,8 @@ use crate::{
 static GLOBAL: Jemalloc = Jemalloc;
 
 const BATCH_SIZE: usize = 10_000;
+
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Parser)]
 struct Args {
@@ -84,14 +87,14 @@ fn export(source: &impl Source, out: &Path, until: Month) -> anyhow::Result<()> 
             &mut players,
         )?;
     }
-    let mut scanned = 0;
+    let mut progress = Progress::new();
     for batch in source.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = with_analyses(source, batch?)?;
-        scanned += batch.len();
+        progress.update(&batch);
         games.push_batch(batch, &mut players)?;
     }
     games.finish(scan_until, &mut players)?;
-    println!("scanned {scanned} games");
+    println!("scanned {} games", progress.scanned);
 
     Ok(())
 }
@@ -120,6 +123,40 @@ fn with_analyses(source: &impl Source, mut batch: Vec<RawGame>) -> anyhow::Resul
         game.analysis = analyses.remove(&game.id);
     }
     Ok(batch)
+}
+
+struct Progress {
+    scanned: usize,
+    last_scanned: usize,
+    last_report: Instant,
+}
+
+impl Progress {
+    fn new() -> Progress {
+        Progress {
+            scanned: 0,
+            last_scanned: 0,
+            last_report: Instant::now(),
+        }
+    }
+
+    fn update(&mut self, batch: &[RawGame]) {
+        self.scanned += batch.len();
+        let elapsed = self.last_report.elapsed();
+        if elapsed < PROGRESS_INTERVAL {
+            return;
+        }
+        if let Some(game) = batch.last() {
+            println!(
+                "reached {}, scanned {} games, {:.0} games/s",
+                game.start.to_jiff().strftime("%Y-%m-%d %H:%M"),
+                self.scanned,
+                (self.scanned - self.last_scanned) as f64 / elapsed.as_secs_f64()
+            );
+        }
+        self.last_scanned = self.scanned;
+        self.last_report = Instant::now();
+    }
 }
 
 #[cfg(test)]
