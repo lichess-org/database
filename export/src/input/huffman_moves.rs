@@ -24,7 +24,7 @@ impl HuffmanMoves {
         let mut pos = Chess::default();
         let mut moves = Vec::with_capacity(usize::from(plies));
         let mut scores = Vec::new();
-        for _ in 0..plies {
+        while moves.len() < usize::from(plies) && !reader.is_at_end() {
             let rank = read_rank(&mut reader)?;
             let legals = pos.legal_moves();
             ensure!(
@@ -61,6 +61,14 @@ struct BitReader<'a> {
 }
 
 impl BitReader<'_> {
+    fn is_at_end(&self) -> bool {
+        match self.bytes.len() * 8 - self.pos {
+            0 => true,
+            1 => self.bytes.last().is_some_and(|byte| byte & 1 == 0),
+            _ => false,
+        }
+    }
+
     fn read_bit(&mut self) -> anyhow::Result<usize> {
         let byte = self
             .bytes
@@ -565,8 +573,17 @@ mod tests {
     }
 
     #[test]
+    fn test_missing_moves() {
+        assert_eq!(decode(&[], 1).unwrap(), "");
+        assert_eq!(
+            decode(&hex("0019fe0e"), 11).unwrap(),
+            "e4 e5 Nf3 Nf6 Nxe5 Qe7 Nf3 Qxe4+ Be2 Bc5"
+        );
+    }
+
+    #[test]
     fn test_invalid() {
-        assert!(decode(&hex("0274af31b7dfff93ff4d05bbe4"), 40).is_err());
+        assert!(decode(&[0b0000_0001], 4).is_err());
         assert!(decode(&[0b0100_1000], 1).is_err());
         assert!(decode(&[0; 22], 23).is_err());
     }
