@@ -9,12 +9,12 @@ use arrow::{
 };
 use mongodb::bson::DateTime;
 use parquet::{basic::Encoding, file::properties::WriterProperties};
-use shakmaty::{ByColor, KnownOutcome};
+use shakmaty::{ByColor, KnownOutcome, packed::PackedMoves};
 
 use crate::{
     input::{Clock, GameId, LilaStatus, LilaVariant, Ply, Speed},
     output::{
-        PackedMoves, PlayerId,
+        PlayerId,
         columns::{self, Column, list},
     },
 };
@@ -387,10 +387,7 @@ mod tests {
     use shakmaty::Color;
 
     use super::*;
-    use crate::output::{
-        PackedMovesEncoder,
-        columns::tests::{assert_leaf_paths, roundtrip},
-    };
+    use crate::output::columns::tests::{assert_leaf_paths, roundtrip};
 
     fn date_time(s: &str) -> DateTime {
         DateTime::parse_rfc3339_str(s).unwrap()
@@ -442,7 +439,7 @@ mod tests {
             plies: 3,
             draw_offers: Some(vec![Ply(2)]),
             issues: vec![Issue::SelfPlay, Issue::ResultSuspect],
-            moves: PackedMovesEncoder::with_capacity(0).finish(),
+            moves: PackedMoves::encoder().finish(),
             eval_cp: Some(vec![None, Some(10), Some(20), None]),
             eval_mate: Some(vec![Some(7), None, None, Some(-1)]),
             move_times: Some(vec![Some(2), Some(3), Some(4), None]),
@@ -481,7 +478,7 @@ mod tests {
             plies: 0,
             draw_offers: None,
             issues: Vec::new(),
-            moves: PackedMovesEncoder::with_capacity(0).finish(),
+            moves: PackedMoves::encoder().finish(),
             eval_cp: None,
             eval_mate: None,
             move_times: None,

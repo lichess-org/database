@@ -1,8 +1,9 @@
 use shakmaty::{
-    KnownOutcome, Move, Outcome, Position, Rank, Role, san::San, variant::VariantPosition,
+    KnownOutcome, Move, Outcome, Position, Rank, Role, packed::PackedMoves, san::San,
+    variant::VariantPosition,
 };
 
-use crate::output::{Issue, PackedMoves, PackedMovesEncoder};
+use crate::output::Issue;
 
 pub struct Replayed {
     pub moves: PackedMoves,
@@ -32,7 +33,7 @@ pub fn replay<M: ReplayMove>(
     plies: u16,
     result: KnownOutcome,
 ) -> Replayed {
-    let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
+    let mut encoder = PackedMoves::encoder_with_capacity(moves.len());
     let mut issues = Vec::new();
     let mut complete = moves.len() == usize::from(plies);
     if moves.len() < usize::from(plies) {
@@ -224,7 +225,7 @@ mod tests {
         assert_eq!(replayed.issues, [Issue::MovesAfterEnd]);
 
         let mut pos = start;
-        let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
+        let mut encoder = PackedMoves::encoder_with_capacity(moves.len());
         for san in moves {
             let m = san.to_move(&pos).unwrap();
             encoder.encode_next(&pos, m);

@@ -15,13 +15,13 @@ mongodb = { version = "3", features = ["sync", "bson-3"] }
 parquet = { version = "60", features = ["arrow"] }
 postcard = { version = "2.0.0-rc.5", features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
-shakmaty = { version = "0.30", features = ["serde", "variant"] }
+shakmaty = { git = "https://github.com/niklasf/shakmaty", branch = "main", features = ["serde", "variant"] }
 tikv-jemallocator = "0.7"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [dev-dependencies]
 bson = { version = "3", features = ["serde_json-1", "jiff-0_2"] }
 bytes = "1"
-pgn-reader = "0.29"
+pgn-reader = { git = "https://github.com/niklasf/shakmaty", branch = "main" }
 serde_json = "1"
 tempfile = "3.27.0"
