@@ -381,10 +381,18 @@ mod tests {
     use shakmaty::Color;
 
     use super::*;
-    use crate::output::{PackedMovesEncoder, columns::tests::roundtrip};
+    use crate::output::{
+        PackedMovesEncoder,
+        columns::tests::{assert_leaf_paths, roundtrip},
+    };
 
     fn date_time(s: &str) -> DateTime {
         DateTime::parse_rfc3339_str(s).unwrap()
+    }
+
+    #[test]
+    fn test_leaf_paths() {
+        assert_leaf_paths(&GameColumns::columns());
     }
 
     #[test]

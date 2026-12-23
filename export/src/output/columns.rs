@@ -62,10 +62,13 @@ impl Column {
     }
 
     fn path(&self) -> ColumnPath {
-        let name = self.field.name();
-        ColumnPath::from(match self.field.data_type() {
-            DataType::List(_) => format!("{name}.list.item"),
-            _ => name.clone(),
+        ColumnPath::new(match self.field.data_type() {
+            DataType::List(_) => vec![
+                self.field.name().clone(),
+                "list".to_owned(),
+                Field::LIST_FIELD_DEFAULT_NAME.to_owned(),
+            ],
+            _ => vec![self.field.name().clone()],
         })
     }
 }
@@ -111,9 +114,25 @@ fn zstd(level: i32) -> Compression {
 pub mod tests {
     use arrow::{array::RecordBatch, compute::cast, util::display::array_value_to_string};
     use bytes::Bytes;
-    use parquet::arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder};
+    use parquet::arrow::{
+        ArrowSchemaConverter, ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder,
+    };
 
     use super::*;
+
+    pub fn assert_leaf_paths(columns: &[Column]) {
+        let descriptor = ArrowSchemaConverter::new()
+            .convert(&schema(columns))
+            .unwrap();
+        assert_eq!(
+            columns.iter().map(Column::path).collect::<Vec<_>>(),
+            descriptor
+                .columns()
+                .iter()
+                .map(|leaf| leaf.path().clone())
+                .collect::<Vec<_>>()
+        );
+    }
 
     pub fn roundtrip(
         batch: &RecordBatch,

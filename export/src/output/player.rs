@@ -110,7 +110,12 @@ impl<'a> FromIterator<BorrowedPlayer<'a>> for PlayerColumns {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::output::columns::tests::roundtrip;
+    use crate::output::columns::tests::{assert_leaf_paths, roundtrip};
+
+    #[test]
+    fn test_leaf_paths() {
+        assert_leaf_paths(&PlayerColumns::columns());
+    }
 
     #[test]
     fn test_roundtrip() {
