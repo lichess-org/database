@@ -22,6 +22,7 @@ use crate::{
     month::Month,
     output::{Game, GameColumns, Termination},
     players::{Players, PlayersFingerprint},
+    readme::Stats,
     replay,
 };
 
@@ -40,10 +41,11 @@ pub struct Games {
     partitions: HashMap<PartitionKey, Partition>,
     next_close: Month,
     until: Month,
+    stats: Stats,
 }
 
 impl Games {
-    pub fn new(out: PathBuf, from: Month, until: Month) -> Games {
+    pub fn new(out: PathBuf, from: Month, until: Month, stats: Stats) -> Games {
         Games {
             out,
             unordered: Vec::new(),
@@ -53,6 +55,7 @@ impl Games {
             partitions: HashMap::new(),
             next_close: from,
             until,
+            stats,
         }
     }
 
@@ -89,6 +92,12 @@ impl Games {
                 .context("failed to write players.parquet")?;
             let closed = self.next_close;
             self.close_month(closed)?;
+            write_atomic(
+                &self.out,
+                Path::new("README.md"),
+                self.stats.readme().as_bytes(),
+            )
+            .context("failed to write README.md")?;
             self.next_close = boundary;
             self.commit_state(players)
                 .with_context(|| format!("failed to write state for {}", self.next_close))?;
@@ -133,6 +142,7 @@ impl Games {
             partition
                 .push(&game)
                 .with_context(|| format!("failed to write partition {key}"))?;
+            self.stats.add(&game);
         }
         Ok(())
     }
@@ -152,20 +162,15 @@ impl Games {
                         .map(|game| game.id),
                 )
                 .collect(),
+            stats: self.stats,
         };
         let bytes = postcard::to_vec(&VersionedState::V1(state))?;
-
-        let staging = self.out.join(".staging");
-        fs::create_dir_all(&staging)?;
-        let staged = staging.join(state_file_name(self.next_close));
-        let mut file = File::create(&staged)?;
-        io::Write::write_all(&mut file, &bytes)?;
-        file.sync_all()?;
-
-        let dir = self.out.join(".state");
-        create_dir_all_durable(&dir)?;
-        fs::rename(&staged, dir.join(state_file_name(self.next_close)))?;
-        File::open(&dir)?.sync_all()?;
+        create_dir_all_durable(&self.out.join(".state"))?;
+        write_atomic(
+            &self.out,
+            &Path::new(".state").join(state_file_name(self.next_close)),
+            &bytes,
+        )?;
         Ok(())
     }
 
@@ -186,6 +191,7 @@ impl Games {
 pub struct State {
     pub players: PlayersFingerprint,
     pub unfinished: Vec<GameId>,
+    pub stats: Stats,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -361,6 +367,18 @@ impl PartitionKey {
 fn month_path(month: Month) -> PathBuf {
     Path::new(&format!("year={:04}", month.year()))
         .join(format!("month={:02}", month.month_of_year()))
+}
+
+fn write_atomic(out: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let staging = out.join(".staging");
+    fs::create_dir_all(&staging)?;
+    let staged = staging.join(path.file_name().expect("file name"));
+    let mut file = File::create(&staged)?;
+    io::Write::write_all(&mut file, bytes)?;
+    file.sync_all()?;
+    let target = out.join(path);
+    fs::rename(&staged, &target)?;
+    File::open(target.parent().expect("parent directory"))?.sync_all()
 }
 
 fn create_dir_all_durable(dir: &Path) -> io::Result<()> {

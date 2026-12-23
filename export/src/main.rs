@@ -16,6 +16,7 @@ mod issues;
 mod month;
 mod output;
 mod players;
+mod readme;
 mod replay;
 #[cfg(test)]
 mod testing;
@@ -80,7 +81,7 @@ fn export(source: &impl Source, out: &Path, until: Month) -> anyhow::Result<()> 
         "fetching {} unfinished games, scanning games created from {scan_from} until {scan_until}",
         state.unfinished.len()
     );
-    let mut games = Games::new(out.to_owned(), first_missing, until);
+    let mut games = Games::new(out.to_owned(), first_missing, until, state.stats);
     for ids in state.unfinished.chunks(BATCH_SIZE) {
         games.push_batch(
             with_analyses(source, source.games_by_ids(ids)?)?,
@@ -526,6 +527,10 @@ mod tests {
         );
         assert_eq!(unfinished(out, month("2013-03")), ["feb00002", "jan00005"]);
         assert!(!out.join(".state").join("2013-04.postcard").exists());
+
+        let readme = fs::read_to_string(out.join("README.md")).unwrap();
+        assert!(readme.contains("**7** rated games"));
+        assert!(readme.contains("**85.7%** of games are `standard`"));
     }
 
     #[test]
