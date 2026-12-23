@@ -1,6 +1,8 @@
 [package]
 name = "export"
+version = "1.0.0"
 edition = "2024"
+publish = false
 
 [dependencies]
 anyhow = "1"
