@@ -227,7 +227,7 @@ draw offers. Empty if there were none.
 
 Historical known issues that *may* affect the game. Depending on your use-case,
 you might want to conservatively skip all games with non-empty issue lists.
-Issues can affect games from any time. Values so far, each with one example:
+Values so far, each with one example:
 
 | issue | example | description |
 | --- | --- | --- |
