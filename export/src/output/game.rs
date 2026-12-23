@@ -3,8 +3,7 @@ use std::sync::Arc;
 use arrow::{
     array::{
         ArrayBuilder as _, BinaryBuilder, BooleanBuilder, Int16Builder, Int32Builder, ListBuilder,
-        RecordBatch, StringBuilder, TimestampMillisecondBuilder, UInt8Builder, UInt16Builder,
-        UInt32Builder,
+        RecordBatch, StringBuilder, TimestampMillisecondBuilder, UInt16Builder, UInt32Builder,
     },
     datatypes::{DataType, Field, SchemaRef, TimeUnit},
 };
@@ -136,7 +135,7 @@ pub struct GameColumns {
     start: TimestampMillisecondBuilder,
     last_move: TimestampMillisecondBuilder,
     clock_initial: UInt32Builder,
-    clock_increment: UInt8Builder,
+    clock_increment: UInt16Builder,
     berserk: ByColor<BooleanBuilder>,
     fen: StringBuilder,
     plies: UInt16Builder,
@@ -165,7 +164,7 @@ impl GameColumns {
             start: TimestampMillisecondBuilder::new().with_timezone("UTC"),
             last_move: TimestampMillisecondBuilder::new().with_timezone("UTC"),
             clock_initial: UInt32Builder::new(),
-            clock_increment: UInt8Builder::new(),
+            clock_increment: UInt16Builder::new(),
             berserk: ByColor::new_with(|_| BooleanBuilder::new()),
             fen: StringBuilder::new(),
             plies: UInt16Builder::new(),
@@ -206,7 +205,7 @@ impl GameColumns {
         self.clock_initial
             .append_option(game.clock.map(|clock| clock.limit_seconds));
         self.clock_increment
-            .append_option(game.clock.map(|clock| clock.increment_seconds));
+            .append_option(game.clock.map(|clock| u16::from(clock.increment_seconds)));
         for (berserk_column, berserk) in self.berserk.as_mut().zip(game.berserk) {
             berserk_column.append_value(berserk);
         }
@@ -289,7 +288,7 @@ impl GameColumns {
             // clock_initial: 0.18 B/game
             Column::new("clock_initial", DataType::UInt32, true).dictionary(),
             // clock_increment: 0.16 B/game
-            Column::new("clock_increment", DataType::UInt8, true)
+            Column::new("clock_increment", DataType::UInt16, true)
                 .encoding(Encoding::BYTE_STREAM_SPLIT)
                 .zstd(15),
             // {white,black}_berserk: 0.04 B/game

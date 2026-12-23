@@ -140,7 +140,7 @@ Start of the game, in milliseconds since the Unix epoch, truncated to full secon
 
 Last move played, in milliseconds since the Unix epoch, truncated to full seconds. This is the sort key of the individual parquet files.
 
-### `clock_initial` (*uint32 | null*), `clock_increment` (*uint8 | null*)
+### `clock_initial` (*uint32 | null*), `clock_increment` (*uint16 | null*)
 
 The time control of the game, in seconds (initial time and increment for each
 move).
