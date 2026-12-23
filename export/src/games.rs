@@ -17,7 +17,7 @@ use shakmaty::{
 };
 
 use crate::{
-    input::{Centis, Clock, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
+    input::{Centis, Clock, Eval, GameId, LilaStatus, LilaVariant, Moves, Ply, RawGame, Speed},
     issues,
     month::Month,
     output::{Game, GameColumns, Termination},
@@ -263,7 +263,12 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         .analysis
         .as_ref()
         .filter(|analysis| raw.analysed && analysis.date < cutoff);
-    let evals = analysis.map(|analysis| analysis.aligned(raw.start_ply, plies));
+    let mut evals = analysis.map(|analysis| analysis.aligned(raw.start_ply, plies));
+    if replayed.won_or_lost
+        && let Some(last) = evals.as_mut().and_then(|evals| evals.last_mut())
+    {
+        *last = Eval::default();
+    }
     let issues = issues::detect(
         &raw,
         plies,

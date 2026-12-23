@@ -7,6 +7,7 @@ use crate::output::{Issue, PackedMoves, PackedMovesEncoder};
 pub struct Replayed {
     pub moves: PackedMoves,
     pub issues: Vec<Issue>,
+    pub won_or_lost: bool,
 }
 
 pub trait ReplayMove {
@@ -33,6 +34,7 @@ pub fn replay<M: ReplayMove>(
 ) -> Replayed {
     let mut encoder = PackedMovesEncoder::with_capacity(moves.len());
     let mut issues = Vec::new();
+    let mut complete = moves.len() == usize::from(plies);
     if moves.len() < usize::from(plies) {
         issues.push(Issue::MissingMoves);
     }
@@ -47,13 +49,15 @@ pub fn replay<M: ReplayMove>(
                 Issue::IllegalMove
             };
             push_once(&mut issues, issue);
+            complete = false;
             break;
         };
         encoder.encode_next(&pos, m);
         pos.play_unchecked(m);
     }
+    let outcome = pos.outcome();
     if issues.is_empty() {
-        match pos.outcome() {
+        match outcome {
             Outcome::Known(outcome) if pos.is_variant_end() || pos.legal_moves().is_empty() => {
                 if outcome != result {
                     issues.push(Issue::ResultWrong);
@@ -68,6 +72,7 @@ pub fn replay<M: ReplayMove>(
     Replayed {
         moves: encoder.finish(),
         issues,
+        won_or_lost: complete && matches!(outcome, Outcome::Known(KnownOutcome::Decisive { .. })),
     }
 }
 
@@ -153,6 +158,42 @@ mod tests {
             [Issue::IllegalMove]
         );
         assert_eq!(issues(Variant::Chess, &["e4", "e5"], WHITE), []);
+    }
+
+    #[test]
+    fn test_won_or_lost() {
+        let won_or_lost = |variant: Variant, moves: &[&str]| {
+            replay_all(VariantPosition::new(variant), &sans(moves), WHITE).won_or_lost
+        };
+        assert!(won_or_lost(Variant::Chess, &["f3", "e5", "g4", "Qh4#"]));
+        assert!(won_or_lost(
+            Variant::KingOfTheHill,
+            &[
+                "e4", "e5", "Ke2", "a6", "Ke3", "a5", "Kf3", "a4", "Kg4", "a3", "Kf5", "axb2",
+                "Kxe5"
+            ]
+        ));
+        assert!(!won_or_lost(Variant::Chess, &["f3", "e5", "g4"]));
+        assert!(!won_or_lost(
+            Variant::Chess,
+            &["f3", "e5", "g4", "Qh4#", "a3"]
+        ));
+        assert!(!won_or_lost(
+            Variant::Chess,
+            &[
+                "e3", "a5", "Qh5", "Ra6", "Qxa5", "h5", "h4", "Rah6", "Qxc7", "f6", "Qxd7+", "Kf7",
+                "Qxb7", "Qd3", "Qxb8", "Qh7", "Qxc8", "Kg6", "Qe6"
+            ]
+        ));
+        assert!(
+            !replay(
+                VariantPosition::new(Variant::Chess),
+                &sans(&["f3", "e5", "g4", "Qh4#"]),
+                5,
+                BLACK
+            )
+            .won_or_lost
+        );
     }
 
     #[test]

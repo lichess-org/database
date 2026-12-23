@@ -224,7 +224,31 @@ todo
 
 ### `eval_cp` (*(int32 | null)[] | null*), `eval_mate` (*(int16 | null)[] | null*)
 
-todo
+Engine evaluations for the position at each turn, as a centipawn value or
+signed mate distance. Positive if White has the advantage.
+
+Both lists have `plies + 1` elements.
+
+Before 2026-10-20, the evaluation of the starting position was not recorded and
+is stored as null values in both lists.
+
+If the final position is won or lost (by checkmate or a chess variant end
+condition), its evaluation is null in both lists. See `result` for the winner.
+
+Mate distances are not proven.
+
+Evaluations were produced by various versions of Stockfish, Multi-Variant
+Stockfish, and Fairy Stockfish, with various settings and resources,
+sometimes with bugs in the respective harness
+or engine, without recording the provenance. However, here we include only
+analysis provided within 22 days after the end of the month in which the game
+was last played, so the analysis comes from a recent engine version at the time
+of the game.
+
+As of 2026-12, standard games are analyzed with Stockfish 19 and about 100,000
+to 1,000,000 nodes per position.
+
+Null if not analyzed or omitted due to the date of analysis.
 
 ### `move_times` (*(int32 | null)[] | null*)
 
