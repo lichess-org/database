@@ -92,11 +92,11 @@ One of: `Normal`, `Time forfeit`, `Abandoned`, `Rules infraction`,
 
 ### `start` (*timestamp*)
 
-Start of the game, in milliseconds since the Unix epoch, rounded to the nearest second. 
+Start of the game, in milliseconds since the Unix epoch, truncated to full seconds.
 
 ### `last_move` (*timestamp*)
 
-Last move played, in milliseconds since the Unix epoch, rounded to the nearest second. This is the sort key of the individual parquet files.
+Last move played, in milliseconds since the Unix epoch, truncated to full seconds. This is the sort key of the individual parquet files.
 
 ### `clock_initial` (*uint32 | null*), `clock_increment` (*uint8 | null*)
 
