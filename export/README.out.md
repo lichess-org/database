@@ -136,8 +136,16 @@ One of: `1-0` (white win), `0-1` (black win), `1/2-1/2` (draw).
 
 ### `termination` (*string*)
 
-One of: `Normal`, `Time forfeit`, `Abandoned`, `Rules infraction`,
-`Insufficient material`, `Unknown`.
+How the game ended:
+
+| `termination` | description |
+| --- | --- |
+| `Normal` | Checkmate, variant ending, resignation, stalemate, or any other draw not listed below (including automatic draws by insufficient material). |
+| `Time forfeit` | A player ran out of time or left the game. The result is a draw if the opponent had insufficient material to win, or chose to call a draw after the player left. |
+| `Abandoned` | A player did not make their first move in time. |
+| `Rules infraction` | The game was ended because the account was ruled to have violated the terms of service *during* the game. Not applied retroactively. |
+| `Insufficient material` | A player claimed a draw because their opponent had insufficient material to win. Recorded since August 2025. |
+| `Unknown` | The reason is not known. |
 
 ### `start` (*timestamp*)
 
