@@ -71,7 +71,7 @@ can be joined by `{white,black}_player_id`.
 │   │   ├── blitz
 │   │   ...
 │   ├── crazyhouse
-|   ...
+│   ...
 └── players.parquet
 ```
 
@@ -79,7 +79,7 @@ can be joined by `{white,black}_player_id`.
 
 ### `id` (*string*)
 
-Game identifier. Game can be found at `https://lichess.org/game/{id}`.
+Game identifier. The game can be found at `https://lichess.org/game/{id}`.
 
 ### `variant` (*string*)
 
@@ -149,10 +149,10 @@ Null for correspondence games.
 
 ### `{white,black}_berserk` (*boolean*)
 
-Indicates whether the player used Lichess's beserk option in a tournament game.
+Indicates whether the player used Lichess's berserk option in a tournament game.
 At the start of a tournament game, a player may choose to sacrifice half of
-their initial time and the increment in exchange for additional tournament
-points in case of a win.
+their initial time (and possibly the entire increment) in exchange for
+additional tournament points in case of a win.
 
 ### `fen` (*string | null*)
 
@@ -190,7 +190,37 @@ todo
 
 todo
 
-### `clocks` (*(int32 | null)[] | null*)
+### `move_times` (*(int32 | null)[] | null*)
+
+Approximate time spent on each turn, in seconds. The list has `plies + 1`
+elements.
+
+For each move, this is the player's remaining time before the move, minus the
+remaining time after the move, plus the increment. There is no increment for
+players who berserked, or for a move that ends the game. Remaining times are
+rounded to full seconds and compensated for network lag.
+
+The last element is the time spent on the final turn, without making a move,
+e.g., before resigning or running out of time. It is null if the game was ended
+by a move (checkmate, stalemate, variant ending, or automatic draw).
+
+To reconstruct the remaining times, start each player with `clock_initial`, or
+half of it if the player berserked and
+`clock_initial >= 40 * clock_increment`. After each move, add the increment
+(subject to the exceptions above) and subtract the move time.
+
+Caveats:
+
+* The clock usually starts running only after both players made their first
+  move. Until then, no increment is added, so the first move time of each player
+  is usually equal to the increment (or 0 if they berserked).
+* Players can give their opponent additional time, which can lower the effective
+  move times, and even make them negative.
+* Games with a `clock_initial` of 0 really start with the increment, but at
+  least 3 seconds, on the clock. The first move time is lower by that amount.
+
+Null for correspondence games, and for older games (before April 2017) without
+recorded clocks.
 
 ## Players
 
@@ -202,12 +232,12 @@ Identifier of the player in this dataset, referenced by
 ### `name` (*string*)
 
 The name of the player on Lichess, `https://lichess.org/@/{name}`. Unique
-as an ASCII-case insensitive string. Players may change the case of their name.
+ignoring ASCII case. Players may change the case of their name.
 
 ### `title` (*string | null*)
 
-Real-world chess title of the player, e.g., `GM`, `WGM`, .., or honorary Lichess
-title `LM`. Null if the player has no registered title.
+Real-world chess title of the player, e.g., `GM`, `WGM`, ..., or honorary
+Lichess title `LM`. Null if the player has no registered title.
 
 ### `bot` (*boolean*)
 
@@ -217,5 +247,5 @@ bot API.
 ## License
 
 Database exports are released under the Creative Commons CC0 license.
-Use them for research, commercial purpose, publication, anything you like.
+Use them for research, commercial purposes, publication, anything you like.
 You can download, modify and redistribute them, without asking for permission.

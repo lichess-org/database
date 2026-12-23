@@ -16,6 +16,15 @@ impl Clock {
         Centis(self.limit_seconds as i32 * 100)
     }
 
+    pub fn initial(self, berserk: bool) -> Centis {
+        let limit = self.limit();
+        if berserk && self.limit_seconds >= 40 * u32::from(self.increment_seconds) {
+            Centis(limit.0 / 2)
+        } else {
+            limit
+        }
+    }
+
     pub fn estimated_total_seconds(self) -> u32 {
         self.limit_seconds
             .saturating_add(40 * u32::from(self.increment_seconds))
@@ -96,6 +105,23 @@ mod tests {
             assert_eq!(clock.increment_seconds, 2);
         }
         assert!(Clock::from_bytes(&[1, 2, 0, 0, 0, 0, 0]).is_none());
+    }
+
+    #[test]
+    fn test_initial() {
+        for (limit_seconds, increment_seconds, normal, berserk) in [
+            (180, 0, 18000, 9000),
+            (15, 0, 1500, 750),
+            (120, 3, 12000, 6000),
+            (60, 2, 6000, 6000),
+        ] {
+            let clock = Clock {
+                limit_seconds,
+                increment_seconds,
+            };
+            assert_eq!(clock.initial(false), Centis(normal));
+            assert_eq!(clock.initial(true), Centis(berserk));
+        }
     }
 
     #[test]

@@ -272,10 +272,11 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         analysis.zip(evals.as_deref()),
         replayed.issues,
     );
-    let clocks = raw
+    let berserk = ByColor::new_with(|color| raw.player(color).berserked());
+    let move_times = raw
         .clock
         .zip(clock_history.as_ref())
-        .and_then(|(clock, history)| clocks(clock, history, raw.start_ply, plies));
+        .and_then(|(clock, history)| move_times(clock, history, berserk, raw.start_ply, plies));
     let (eval_cp, eval_mate) = evals
         .as_deref()
         .map(|evals| evals.iter().map(|eval| (eval.cp, eval.mate)).unzip())
@@ -287,7 +288,7 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         bot: user_ids.map(|user_id| players.is_bot(user_id)),
         rating: ByColor::new_with(|color| raw.player(color).rating()),
         rating_diff: ByColor::new_with(|color| raw.player(color).rating_diff()),
-        berserk: ByColor::new_with(|color| raw.player(color).berserked()),
+        berserk,
         result,
         termination,
         start: truncate_to_seconds(raw.start),
@@ -300,42 +301,52 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         moves: replayed.moves,
         eval_cp,
         eval_mate,
-        clocks,
+        move_times,
         arena_id: raw.arena_id,
         swiss_id: raw.swiss_id,
     }))
 }
 
-fn clocks(
+fn move_times(
     clock: Clock,
     history: &ByColor<Vec<Centis>>,
+    berserk: ByColor<bool>,
     start_ply: Ply,
     plies: u16,
 ) -> Option<Vec<Option<i32>>> {
+    let plies = usize::from(plies);
     let start_color = Color::from_white(start_ply.0.is_multiple_of(2));
-    let initial = i32::try_from(clock.limit_seconds).ok()?;
-    let increment = i32::from(clock.increment_seconds);
-    let spent = |ply: usize, increment: i32| {
-        let color = if ply.is_multiple_of(2) {
+    let turn = |ply: usize| {
+        if ply.is_multiple_of(2) {
             start_color
         } else {
             !start_color
-        };
+        }
+    };
+    let clock_difference = |ply: usize| {
+        let color = turn(ply);
         let side = history.get(color);
         let index = ply / 2;
-        let current = side.get(index)?.round_seconds();
+        let current = side.get(index)?;
         let previous = match index.checked_sub(1) {
-            Some(previous) => side[previous].round_seconds(),
-            None => initial,
+            Some(previous) => side[previous],
+            None => clock.initial(*berserk.get(color)),
         };
-        Some(previous - current + increment)
+        Some(previous.round_seconds() - current.round_seconds())
     };
-    let mut clocks = Vec::with_capacity(usize::from(plies) + 1);
-    for ply in 0..usize::from(plies) {
-        clocks.push(Some(spent(ply, increment)?));
+    let final_turn = clock_difference(plies);
+    let mut move_times = Vec::with_capacity(plies + 1);
+    for ply in 0..plies {
+        let ends_game = ply + 1 == plies && final_turn.is_none();
+        let increment = if ends_game || *berserk.get(turn(ply)) {
+            0
+        } else {
+            i32::from(clock.increment_seconds)
+        };
+        move_times.push(Some(clock_difference(ply)? + increment));
     }
-    clocks.push(spent(usize::from(plies), 0));
-    Some(clocks)
+    move_times.push(final_turn);
+    Some(move_times)
 }
 
 fn exported_fen(variant: LilaVariant, pos: &VariantPosition) -> Option<String> {
@@ -550,7 +561,7 @@ mod tests {
         berserk: [bool; 2],
         draw_offers: Option<&'static [u16]>,
         initial_eval: Option<Eval>,
-        final_clock: Option<i32>,
+        final_move_time: Option<i32>,
         issues: &'static [Issue],
     }
 
@@ -561,7 +572,7 @@ mod tests {
             berserk: [false, false],
             draw_offers: None,
             initial_eval: None,
-            final_clock: None,
+            final_move_time: None,
             issues: &[],
         },
         NotInPgn {
@@ -570,7 +581,7 @@ mod tests {
             berserk: [false, false],
             draw_offers: Some(&[103]),
             initial_eval: None,
-            final_clock: Some(3),
+            final_move_time: Some(3),
             issues: &[],
         },
         NotInPgn {
@@ -579,7 +590,7 @@ mod tests {
             berserk: [false, false],
             draw_offers: Some(&[114, 121]),
             initial_eval: None,
-            final_clock: None,
+            final_move_time: None,
             issues: &[],
         },
         NotInPgn {
@@ -588,7 +599,7 @@ mod tests {
             berserk: [false, true],
             draw_offers: None,
             initial_eval: None,
-            final_clock: None,
+            final_move_time: None,
             issues: &[],
         },
         NotInPgn {
@@ -600,7 +611,7 @@ mod tests {
                 cp: Some(19),
                 mate: None,
             }),
-            final_clock: Some(1),
+            final_move_time: Some(1),
             issues: &[],
         },
         NotInPgn {
@@ -609,7 +620,7 @@ mod tests {
             berserk: [false, false],
             draw_offers: None,
             initial_eval: None,
-            final_clock: None,
+            final_move_time: None,
             issues: &[],
         },
         NotInPgn {
@@ -618,7 +629,7 @@ mod tests {
             berserk: [false, false],
             draw_offers: None,
             initial_eval: None,
-            final_clock: Some(1),
+            final_move_time: Some(1),
             issues: &[],
         },
         NotInPgn {
@@ -630,7 +641,7 @@ mod tests {
                 cp: Some(19),
                 mate: None,
             }),
-            final_clock: None,
+            final_move_time: None,
             issues: &[],
         },
     ];
@@ -771,28 +782,37 @@ mod tests {
             "{id} moves"
         );
 
-        match &game.clocks {
-            None => assert!(pgn.clocks.iter().all(Option::is_none), "{id} clocks"),
-            Some(clocks) => {
+        match &game.move_times {
+            None => assert!(pgn.clocks.iter().all(Option::is_none), "{id} move times"),
+            Some(move_times) => {
                 let clock = game.clock.unwrap();
-                let mut previous = ByColor::new_with(|_| clock.limit_seconds as i32);
+                let mut previous = game
+                    .berserk
+                    .map(|berserk| clock.initial(berserk).round_seconds());
                 let mut turn = initial.turn();
                 for (ply, &pgn_clock) in pgn.clocks.iter().enumerate() {
                     let pgn_clock = pgn_clock.unwrap();
+                    let ends_game =
+                        ply + 1 == pgn.clocks.len() && expected.final_move_time.is_none();
+                    let increment = if ends_game || *game.berserk.get(turn) {
+                        0
+                    } else {
+                        i32::from(clock.increment_seconds)
+                    };
                     assert_eq!(
-                        clocks[ply],
-                        Some(previous.get(turn) - pgn_clock + i32::from(clock.increment_seconds)),
-                        "{id} clock of ply {}",
+                        move_times[ply],
+                        Some(previous.get(turn) - pgn_clock + increment),
+                        "{id} move time of ply {}",
                         ply + 1
                     );
                     *previous.get_mut(turn) = pgn_clock;
                     turn = !turn;
                 }
-                assert_eq!(clocks.len(), pgn.clocks.len() + 1, "{id} clocks");
+                assert_eq!(move_times.len(), pgn.clocks.len() + 1, "{id} move times");
                 assert_eq!(
-                    clocks.last().copied().flatten(),
-                    expected.final_clock,
-                    "{id} final clock"
+                    move_times.last().copied().flatten(),
+                    expected.final_move_time,
+                    "{id} final move time"
                 );
             }
         }
@@ -944,7 +964,7 @@ mod tests {
     }
 
     #[test]
-    fn test_clocks() {
+    fn test_move_times() {
         let clock = Clock {
             limit_seconds: 180,
             increment_seconds: 2,
@@ -953,21 +973,39 @@ mod tests {
             white: white.iter().copied().map(Centis).collect(),
             black: black.iter().copied().map(Centis).collect(),
         };
+        let no_berserk = ByColor {
+            white: false,
+            black: false,
+        };
+        let white_berserk = ByColor {
+            white: true,
+            black: false,
+        };
+        let move_times = |history, berserk, start_ply, plies| {
+            super::move_times(clock, &history, berserk, Ply(start_ply), plies)
+        };
         assert_eq!(
-            clocks(clock, &history(&[18000, 17000], &[18000, 17800]), Ply(0), 3),
+            move_times(history(&[18000, 17000], &[18000, 17800]), no_berserk, 0, 3),
             Some(vec![Some(2), Some(2), Some(12), Some(2)])
         );
         assert_eq!(
-            clocks(clock, &history(&[18000, 17000], &[18000]), Ply(0), 3),
-            Some(vec![Some(2), Some(2), Some(12), None])
+            move_times(history(&[18000, 17000], &[18000]), no_berserk, 0, 3),
+            Some(vec![Some(2), Some(2), Some(10), None])
         );
         assert_eq!(
-            clocks(clock, &history(&[18000, 0], &[18000, 17000]), Ply(1), 3),
+            move_times(history(&[18000, 0], &[18000, 17000]), no_berserk, 1, 3),
             Some(vec![Some(2), Some(2), Some(12), Some(180)])
         );
-        assert_eq!(clocks(clock, &history(&[18000], &[18000]), Ply(0), 3), None);
         assert_eq!(
-            clocks(clock, &history(&[18000], &[]), Ply(0), 0),
+            move_times(history(&[9000, 8000], &[18000, 17800]), white_berserk, 0, 3),
+            Some(vec![Some(0), Some(2), Some(10), Some(2)])
+        );
+        assert_eq!(
+            move_times(history(&[18000], &[18000]), no_berserk, 0, 3),
+            None
+        );
+        assert_eq!(
+            move_times(history(&[18000], &[]), no_berserk, 0, 0),
             Some(vec![Some(0)])
         );
     }

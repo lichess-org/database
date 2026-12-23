@@ -112,7 +112,7 @@ pub struct Game {
     pub moves: PackedMoves,
     pub eval_cp: Option<Vec<Option<i32>>>,
     pub eval_mate: Option<Vec<Option<i16>>>,
-    pub clocks: Option<Vec<Option<i32>>>,
+    pub move_times: Option<Vec<Option<i32>>>,
 }
 
 impl Game {
@@ -145,7 +145,7 @@ pub struct GameColumns {
     moves: BinaryBuilder,
     eval_cp: ListBuilder<Int32Builder>,
     eval_mate: ListBuilder<Int16Builder>,
-    clocks: ListBuilder<Int32Builder>,
+    move_times: ListBuilder<Int32Builder>,
 }
 
 impl GameColumns {
@@ -176,7 +176,7 @@ impl GameColumns {
             moves: BinaryBuilder::new(),
             eval_cp: ListBuilder::new(Int32Builder::new()),
             eval_mate: ListBuilder::new(Int16Builder::new()),
-            clocks: ListBuilder::new(Int32Builder::new()),
+            move_times: ListBuilder::new(Int32Builder::new()),
         }
     }
 
@@ -224,8 +224,11 @@ impl GameColumns {
             .append_option(game.eval_cp.as_deref().map(|evals| evals.iter().copied()));
         self.eval_mate
             .append_option(game.eval_mate.as_deref().map(|evals| evals.iter().copied()));
-        self.clocks
-            .append_option(game.clocks.as_deref().map(|clocks| clocks.iter().copied()));
+        self.move_times.append_option(
+            game.move_times
+                .as_deref()
+                .map(|move_times| move_times.iter().copied()),
+        );
     }
 
     fn columns() -> [Column; 29] {
@@ -311,8 +314,8 @@ impl GameColumns {
             Column::new("eval_mate", list(DataType::Int16, true), true)
                 .encoding(Encoding::BYTE_STREAM_SPLIT)
                 .zstd(19),
-            // clocks: 31.54 B/game
-            Column::new("clocks", list(DataType::Int32, true), true)
+            // move_times: 31.54 B/game
+            Column::new("move_times", list(DataType::Int32, true), true)
                 .encoding(Encoding::BYTE_STREAM_SPLIT)
                 .zstd(1),
         ]
@@ -369,7 +372,7 @@ impl GameColumns {
                 Arc::new(self.moves.finish()),
                 Arc::new(self.eval_cp.finish()),
                 Arc::new(self.eval_mate.finish()),
-                Arc::new(self.clocks.finish()),
+                Arc::new(self.move_times.finish()),
             ],
         )
         .expect("record batch")
@@ -439,7 +442,7 @@ mod tests {
             moves: PackedMovesEncoder::with_capacity(0).finish(),
             eval_cp: Some(vec![None, Some(10), Some(20), None]),
             eval_mate: Some(vec![Some(7), None, None, Some(-1)]),
-            clocks: Some(vec![Some(2), Some(3), Some(4), None]),
+            move_times: Some(vec![Some(2), Some(3), Some(4), None]),
         };
         let empty = Game {
             id: "ABCDEFGH".parse().unwrap(),
@@ -478,7 +481,7 @@ mod tests {
             moves: PackedMovesEncoder::with_capacity(0).finish(),
             eval_cp: None,
             eval_mate: None,
-            clocks: None,
+            move_times: None,
         };
 
         let mut columns = GameColumns::new();
@@ -522,7 +525,7 @@ mod tests {
             ("moves", "01", "01"),
             ("eval_cp", "[, 10, 20, ]", ""),
             ("eval_mate", "[7, , , -1]", ""),
-            ("clocks", "[2, 3, 4, ]", ""),
+            ("move_times", "[2, 3, 4, ]", ""),
         ];
         let expected_full: Vec<(String, String)> = expected
             .iter()
