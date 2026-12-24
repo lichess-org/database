@@ -37,7 +37,8 @@ size_categories:
 
 ## Dataset description
 
-**{NUM_GAMES}** rated games, played on https://lichess.org, updated monthly.
+All finished rated games played on https://lichess.org. So far
+**{NUM_GAMES}** games, updated monthly.
 
 Includes the moves, players, their ratings, thinking time, and Stockfish
 analysis for **{ANALYSED_PCT}** of the games.
