@@ -245,8 +245,16 @@ Values so far, each with one example:
 
 ### `moves` (*binary*)
 
-The moves of the game, in a compact binary encoding. To decode it, replay the
-game from its initial position (see `variant` and `fen`).
+The moves of the game, in a compact binary encoding.
+
+Implementations are available in
+[python-chess](https://python-chess.readthedocs.io/en/latest/core.html#chess.Board.unpack_variation)
+(2.1.0 or later) and
+[shakmaty](https://docs.rs/shakmaty/latest/shakmaty/packed/struct.PackedMoves.html)
+for Rust (0.31.0 or later).
+
+A decoder needs to replay the game from its initial position
+(see `variant` and `fen`).
 
 Each move is encoded as a sequence of numbers, using the minimum number of bits
 for the given number of possible values (so none if there is only one):
@@ -258,8 +266,10 @@ for the given number of possible values (so none if there is only one):
 3. Only for promotions: The new piece type, out of 6 (0 pawn, 1 knight,
    2 bishop, 3 rook, 4 queen, 5 king).
 
-Drops are instead followed by the piece type, out of 6, and the target square,
-out of 64. Moves that would otherwise not require any bits are encoded as a
+`crazyhouse` drops are instead followed by the piece type, out of 6,
+and the target square, out of 64.
+
+Moves that would otherwise not require any bits are encoded as a
 single 0 bit.
 
 Squares (and the pieces on them) are ordered A1, B1, ..., H1, A2, ..., H8.
@@ -275,12 +285,6 @@ padded with 0 bits.
 For example, 1. d4 in the standard starting position is the piece index 11 out
 of 16 (4 bits: 1, 1, 0, 1), followed by the target index 1 out of 2 (1 bit: 1)
 and the end marker (1), giving the single byte `0b00111011`.
-
-Implementations are available in
-[python-chess](https://python-chess.readthedocs.io/en/latest/core.html#chess.Board.unpack_variation)
-(2.1.0 or later) and
-[shakmaty](https://docs.rs/shakmaty/latest/shakmaty/packed/struct.PackedMoves.html)
-for Rust (0.31.0 or later).
 
 ### `eval_cp` (*(int32 | null)[] | null*), `eval_mate` (*(int16 | null)[] | null*)
 
