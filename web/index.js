@@ -79,12 +79,16 @@ function renderTable(files, dir) {
 function renderBroadcastTable(files, dir) {
   return files
     .map(f => {
+      const zip = f.name.replace(/\.zst$/, '.zip');
+      const zipLink = fs.existsSync(`${sourceDir}/${dir}/${zip}`)
+        ? ` <span class="sep">/</span> <a href="${dir}/${zip}">.pgn.zip</a>`
+        : '';
       return `<tr>
     <td>${f.date.format('YYYY - MMMM')}</td>
     <td class="right">${prettyBytes(f.size)}</td>
     <td class="right">${f.games ? numberFormat(f.games) : '?'}</td>
     <td><a href="https://lichess.org/broadcast/calendar/${f.date.format('YYYY/MM')}">👁</a></td>
-    <td><a href="${dir}/${f.name}">.pgn.zst</a></td>
+    <td><a href="${dir}/${f.name}">.pgn.zst</a>${zipLink}</td>
 </tr>`;
     })
     .join('\n');

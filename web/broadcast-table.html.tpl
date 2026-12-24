@@ -23,6 +23,10 @@
 </table>
 
 <p>
+  The <code>.pgn.zip</code> files have the same contents as the <code>.pgn.zst</code> files. They are larger, but Windows can open them without additional software.
+</p>
+
+<p>
   Here's a plain text <a href="broadcast/list.txt">download list</a>,
   and the <a href="broadcast/sha256sums.txt">SHA256 checksums</a>.
 </p>

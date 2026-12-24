@@ -4,6 +4,7 @@ month=${1}
 dir=${2}/broadcast
 file="lichess_db_broadcast_$month.pgn"
 compressed_file="$file.zst"
+zip_file="$file.zip"
 
 # if EXPORT_BROADCAST_TOKEN is not set, exit
 if [ -z "$BROADCAST_TOKEN" ]; then
@@ -34,12 +35,17 @@ echo "Compressing $games games to $compressed_file"
 rm -f $compressed_file
 nice -n19 pzstd -p10 -19 --verbose $file
 
+echo "Compressing $games games to $zip_file"
+
+rm -f $zip_file
+nice -n19 zip -9 -X $zip_file $file
+
 rm $file
 
-echo "Check summing $compressed_file"
+echo "Check summing $compressed_file and $zip_file"
 touch sha256sums.txt
-grep -v -F "$compressed_file" sha256sums.txt >sha256sums.txt.new || touch sha256sums.txt.new
-sha256sum "$compressed_file" | tee --append sha256sums.txt.new
+grep -v -F -e "$compressed_file" -e "$zip_file" sha256sums.txt >sha256sums.txt.new || touch sha256sums.txt.new
+sha256sum "$compressed_file" "$zip_file" | tee --append sha256sums.txt.new
 mv sha256sums.txt.new sha256sums.txt
 
 echo "Done!"
