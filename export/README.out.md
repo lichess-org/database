@@ -325,7 +325,7 @@ e.g., before resigning or running out of time. It is null if the game was ended
 by a move (checkmate, stalemate, variant ending, or automatic draw).
 
 To reconstruct the remaining times, start each player with `clock_initial`, or
-half of it if the player berserked and
+half of it (rounded up) if the player berserked and
 `clock_initial >= 40 * clock_increment`. After each move, add the increment
 (subject to the exceptions above) and subtract the move time.
 
@@ -340,7 +340,7 @@ Caveats:
   least 3 seconds, on the clock. The first effective move time is lower by that
   amount.
 
-Null for correspondence games, and for older games (before April 2017) where
+Null for correspondence games, and for older games (before 2017-03-28) where
 move times were not historically recorded.
 
 ## Players
