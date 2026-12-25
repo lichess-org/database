@@ -38,6 +38,8 @@ const HORDE_SINCE: DateTime = DateTime::from_millis(1_428_746_400_000);
 ///
 /// Unlike the parquet files, these contain all games *started* in the respective
 /// month, including aborted and unfinished games.
+///
+/// Also records the number of games in `<variant>/counts.txt`.
 pub struct Pgns {
     dir: PathBuf,
     openings: Option<Openings>,
@@ -245,9 +247,42 @@ impl PgnFile {
         self.file.sync_all()?;
         let parent = self.target.parent().context("pgn without parent")?;
         create_dir_all_durable(parent)?;
+        // Count first, because it is not retried once the target exists
+        self.update_counts(parent)
+            .context("failed to update counts.txt")?;
         fs::rename(&self.staged, &self.target)?;
         File::open(parent)?.sync_all()?;
         Ok(self.games)
+    }
+
+    fn update_counts(&self, parent: &Path) -> anyhow::Result<()> {
+        let name = self
+            .target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .context("pgn without name")?;
+        let path = parent.join("counts.txt");
+        let old = match fs::read_to_string(&path) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
+            old => old?,
+        };
+        let mut counts = String::new();
+        for line in old
+            .lines()
+            .filter(|line| line.split(' ').next() != Some(name))
+        {
+            counts.push_str(line);
+            counts.push('\n');
+        }
+        counts.push_str(&format!("{name} {}\n", self.games));
+
+        let staged = self.staged.with_file_name("counts.txt");
+        let mut file = File::create(&staged)?;
+        file.write_all(counts.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&staged, &path)?;
+        File::open(parent)?.sync_all()?;
+        Ok(())
     }
 }
 
@@ -346,11 +381,25 @@ mod tests {
         expected.push("end".to_owned());
         let target = file.target.clone();
         assert!(!target.exists());
+        let counts = dir.path().join("atomic/counts.txt");
+        fs::create_dir(dir.path().join("atomic")).unwrap();
+        fs::write(
+            &counts,
+            "lichess_db_atomic_rated_2026-11.pgn.zst 7\n\
+             lichess_db_atomic_rated_2026-10.pgn.zst 5\n",
+        )
+        .unwrap();
         assert_eq!(file.commit(&compressors).unwrap(), 101);
         assert_eq!(
             target,
             dir.path()
                 .join("atomic/lichess_db_atomic_rated_2026-11.pgn.zst")
+        );
+
+        assert_eq!(
+            fs::read_to_string(&counts).unwrap(),
+            "lichess_db_atomic_rated_2026-10.pgn.zst 5\n\
+             lichess_db_atomic_rated_2026-11.pgn.zst 101\n"
         );
 
         let bytes = fs::read(&target).unwrap();

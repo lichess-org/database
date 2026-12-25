@@ -14,15 +14,7 @@ fi
 
 cd "$dir"
 
-echo "Counting games in $compressed_file"
-
-games=$(pzstd -q -d -c -p10 "$compressed_file" | grep --count -F '[Site ')
-touch counts.txt
-grep -v -F "$compressed_file" counts.txt >counts.txt.new || touch counts.txt.new
-echo "$compressed_file $games" >>counts.txt.new
-mv counts.txt.new counts.txt
-
-echo "Check summing $compressed_file with $games games"
+echo "Check summing $compressed_file"
 touch sha256sums.txt
 grep -v -F "$compressed_file" sha256sums.txt >sha256sums.txt.new || touch sha256sums.txt.new
 sha256sum "$compressed_file" | tee --append sha256sums.txt.new

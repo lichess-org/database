@@ -49,7 +49,8 @@ struct Args {
     #[clap(long)]
     out: PathBuf,
     /// Also write <variant>/lichess_db_<variant>_rated_<month>.pgn.zst for each
-    /// exported month, unless the file already exists
+    /// exported month, unless the file already exists, and update
+    /// <variant>/counts.txt
     #[clap(long, value_name = "DIRECTORY")]
     pgns: Option<PathBuf>,
     /// File from https://github.com/lichess-org/chess-openings, to include
@@ -659,6 +660,7 @@ mod tests {
     fn pgn_ids(pgns: &Path) -> BTreeMap<String, Vec<String>> {
         files(pgns)
             .into_iter()
+            .filter(|(path, _)| !path.ends_with("counts.txt"))
             .map(|(path, bytes)| {
                 let pgn = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
                 let ids = pgn
@@ -718,7 +720,8 @@ mod tests {
         );
 
         // Later months do not touch previous ones
-        let before = files(&pgns);
+        let mut before = files(&pgns);
+        before.remove(Path::new("standard/counts.txt")).unwrap();
         export(
             &t2,
             &out,
@@ -727,7 +730,12 @@ mod tests {
         )
         .unwrap();
         let after = files(&pgns);
-        assert_eq!(after.len(), before.len() + 1);
+        assert_eq!(after.len(), before.len() + 2);
+        assert_eq!(
+            String::from_utf8_lossy(&after[Path::new("standard/counts.txt")]),
+            "lichess_db_standard_rated_2013-01.pgn.zst 8\n\
+             lichess_db_standard_rated_2013-02.pgn.zst 2\n"
+        );
         assert!(before.iter().all(|(path, bytes)| after[path] == *bytes));
         assert_eq!(pgn_ids(&pgns)[feb_standard], feb_standard_ids);
 
