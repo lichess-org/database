@@ -15,6 +15,7 @@ mod input;
 mod issues;
 mod month;
 mod output;
+mod pgns;
 mod players;
 mod readme;
 mod replay;
@@ -25,6 +26,8 @@ use crate::{
     games::{Games, first_missing, load_state},
     input::{Db, GameId, RawGame, Source},
     month::Month,
+    output::Openings,
+    pgns::Pgns,
     players::Players,
 };
 
@@ -41,6 +44,14 @@ struct Args {
     db: String,
     #[clap(long)]
     out: PathBuf,
+    /// Also write <variant>/lichess_db_<variant>_rated_<month>.pgn.zst for each
+    /// exported month, unless the file already exists
+    #[clap(long, value_name = "DIRECTORY")]
+    pgns: Option<PathBuf>,
+    /// File from https://github.com/lichess-org/chess-openings, to include
+    /// opening tags in PGNs. Can be given multiple times
+    #[clap(long, value_name = "TSV", requires = "pgns")]
+    openings: Vec<PathBuf>,
     #[clap(long, value_name = "YYYY-MM")]
     until: Option<Month>,
 }
@@ -55,13 +66,24 @@ fn main() -> anyhow::Result<()> {
         .context("no month to export")?;
     let until = args.until.map_or(latest, |until| until.min(latest));
 
+    // PGN output
+    let openings = (!args.openings.is_empty())
+        .then(|| Openings::read(&args.openings))
+        .transpose()?;
+    let pgns = args.pgns.map(|dir| Pgns::new(dir, openings));
+
     // Database connection
     let db = Db::connect(&args.db)?;
 
-    export(&db, &args.out, until)
+    export(&db, &args.out, pgns, until)
 }
 
-fn export(source: &impl Source, out: &Path, until: Month) -> anyhow::Result<()> {
+fn export(
+    source: &impl Source,
+    out: &Path,
+    mut pgns: Option<Pgns>,
+    until: Month,
+) -> anyhow::Result<()> {
     // Find the first missing month in the output directory
     let Some(first_missing) = first_missing(out, until).context("failed to scan --out")? else {
         println!("up to date until {until}");
@@ -92,7 +114,14 @@ fn export(source: &impl Source, out: &Path, until: Month) -> anyhow::Result<()> 
     for batch in source.rated_games(scan_from, scan_until, BATCH_SIZE)? {
         let batch = with_analyses(source, batch?)?;
         progress.update(&batch);
+        // PGNs first, because they are not retried once the month is committed
+        if let Some(pgns) = &mut pgns {
+            pgns.push_batch(&batch, &players)?;
+        }
         games.push_batch(batch, &mut players)?;
+    }
+    if let Some(pgns) = &mut pgns {
+        pgns.finish()?;
     }
     games.finish(scan_until, &mut players)?;
     println!("scanned {} games", progress.scanned);
@@ -481,7 +510,7 @@ mod tests {
         let (_, t2) = lila();
         let dir = TempDir::new().unwrap();
         let out = dir.path();
-        export(&t2, out, month("2013-02")).unwrap();
+        export(&t2, out, None, month("2013-02")).unwrap();
 
         assert_eq!(
             partitions(out),
@@ -529,7 +558,7 @@ mod tests {
         assert!(!out.join(".state").join("2013-04.postcard").exists());
 
         let readme = fs::read_to_string(out.join("README.md")).unwrap();
-        assert!(readme.contains("**7** rated games"));
+        assert!(readme.contains("**7** games"));
         assert!(readme.contains("**85.7%** of games are `standard`"));
     }
 
@@ -538,15 +567,15 @@ mod tests {
         let (t1, t2) = lila();
 
         let at_once = TempDir::new().unwrap();
-        export(&t2, at_once.path(), month("2013-02")).unwrap();
+        export(&t2, at_once.path(), None, month("2013-02")).unwrap();
 
         let monthly = TempDir::new().unwrap();
-        export(&t1, monthly.path(), month("2013-01")).unwrap();
+        export(&t1, monthly.path(), None, month("2013-01")).unwrap();
         assert_eq!(
             unfinished(monthly.path(), month("2013-02")),
             ["jan00005", "jan00006", "jan00007"]
         );
-        export(&t2, monthly.path(), month("2013-02")).unwrap();
+        export(&t2, monthly.path(), None, month("2013-02")).unwrap();
 
         assert_eq!(
             without_states(files(monthly.path())),
@@ -569,17 +598,17 @@ mod tests {
         let (_, t2) = lila();
         let dir = TempDir::new().unwrap();
         let out = dir.path();
-        export(&t2, out, month("2013-02")).unwrap();
+        export(&t2, out, None, month("2013-02")).unwrap();
         let exported = files(out);
 
-        export(&t2, out, month("2013-02")).unwrap();
+        export(&t2, out, None, month("2013-02")).unwrap();
         assert_eq!(files(out), exported);
 
         fs::remove_file(out.join(".state").join("2013-03.postcard")).unwrap();
         let stale = out.join("games/atomic/blitz/year=2013/month=02");
         fs::create_dir_all(&stale).unwrap();
         fs::write(stale.join("part-0000.parquet"), b"stale").unwrap();
-        export(&t2, out, month("2013-02")).unwrap();
+        export(&t2, out, None, month("2013-02")).unwrap();
         assert_eq!(files(out), exported);
     }
 
@@ -588,10 +617,10 @@ mod tests {
         let (_, mut lila) = lila();
         let dir = TempDir::new().unwrap();
         let out = dir.path();
-        export(&lila, out, month("2013-02")).unwrap();
+        export(&lila, out, None, month("2013-02")).unwrap();
 
         lila.update("jan00005", doc! { "s": RESIGN, "w": true });
-        export(&lila, out, month("2013-03")).unwrap();
+        export(&lila, out, None, month("2013-03")).unwrap();
 
         assert_eq!(
             partitions(out).get("standard/blitz/year=2013/month=03"),
@@ -611,5 +640,96 @@ mod tests {
             ]
         );
         assert!(unfinished(out, month("2013-04")).is_empty());
+    }
+
+    fn pgn_ids(pgns: &Path) -> BTreeMap<String, Vec<String>> {
+        files(pgns)
+            .into_iter()
+            .map(|(path, bytes)| {
+                let pgn = String::from_utf8(zstd::decode_all(&bytes[..]).unwrap()).unwrap();
+                let ids = pgn
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("[Site \"https://lichess.org/game/"))
+                    .map(|id| id.trim_end_matches("\"]").to_owned())
+                    .collect();
+                (path.display().to_string(), ids)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_export_pgns() {
+        let (t1, t2) = lila();
+        let dir = TempDir::new().unwrap();
+        let out = dir.path().join("out");
+        let pgns = dir.path().join("pgns");
+        let expected = |files: &[(&str, &[&str])]| -> BTreeMap<String, Vec<String>> {
+            files
+                .iter()
+                .map(|&(path, ids)| {
+                    (
+                        path.to_owned(),
+                        ids.iter().copied().map(Into::into).collect(),
+                    )
+                })
+                .collect()
+        };
+        let jan_chess960 = "chess960/lichess_db_chess960_rated_2013-01.pgn.zst";
+        let jan_standard = "standard/lichess_db_standard_rated_2013-01.pgn.zst";
+        let feb_standard = "standard/lichess_db_standard_rated_2013-02.pgn.zst";
+        let jan_standard_ids: &[&str] = &[
+            "jan00002", "jan00001", "jan00003", "jan00008", "jan00010", "jan00005", "jan00007",
+            "jan00006",
+        ];
+        let feb_standard_ids: &[&str] = &["feb00001", "feb00002"];
+
+        // By start of game, including aborted and unfinished games
+        export(
+            &t1,
+            &out,
+            Some(Pgns::new(pgns.clone(), None)),
+            month("2013-01"),
+        )
+        .unwrap();
+        let mut january = pgn_ids(&pgns);
+        assert_eq!(january[jan_standard].len(), jan_standard_ids.len());
+        for ids in january.values_mut() {
+            ids.sort();
+        }
+        let mut sorted_ids = jan_standard_ids.to_vec();
+        sorted_ids.sort();
+        assert_eq!(
+            january,
+            expected(&[(jan_chess960, &["jan00004"]), (jan_standard, &sorted_ids),])
+        );
+
+        // Later months do not touch previous ones
+        let before = files(&pgns);
+        export(
+            &t2,
+            &out,
+            Some(Pgns::new(pgns.clone(), None)),
+            month("2013-02"),
+        )
+        .unwrap();
+        let after = files(&pgns);
+        assert_eq!(after.len(), before.len() + 1);
+        assert!(before.iter().all(|(path, bytes)| after[path] == *bytes));
+        assert_eq!(pgn_ids(&pgns)[feb_standard], feb_standard_ids);
+
+        // Only missing files are written when exporting again
+        fs::write(pgns.join(jan_standard), b"existing").unwrap();
+        fs::remove_file(pgns.join(feb_standard)).unwrap();
+        fs::remove_dir_all(&out).unwrap();
+        export(
+            &t2,
+            &out,
+            Some(Pgns::new(pgns.clone(), None)),
+            month("2013-02"),
+        )
+        .unwrap();
+        let mut expected_files = after;
+        expected_files.insert(jan_standard.into(), b"existing".to_vec());
+        assert_eq!(files(&pgns), expected_files);
     }
 }

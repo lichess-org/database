@@ -1,7 +1,10 @@
-use anyhow::{Context as _, bail, ensure};
+use anyhow::{Context as _, bail};
 use mongodb::bson::Binary;
 use serde::Deserialize;
-use shakmaty::{CastlingSide, File, Rank, Role, Square, san::San};
+use shakmaty::{
+    CastlingSide, File, Rank, Role, Square,
+    san::{San, SanPlus, Suffix},
+};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(from = "Binary")]
@@ -14,7 +17,7 @@ impl From<Binary> for BinaryPgnMoves {
 }
 
 impl BinaryPgnMoves {
-    pub fn decode(&self, plies: u16) -> anyhow::Result<Vec<San>> {
+    pub fn decode(&self, plies: u16) -> anyhow::Result<Vec<SanPlus>> {
         let mut sans = Vec::with_capacity(usize::from(plies));
         let mut bytes = &self.0[..];
         while sans.len() < usize::from(plies)
@@ -45,9 +48,13 @@ fn square(b: u8) -> Square {
     Square::from_coords(File::new(b >> 3), Rank::new(b & 7))
 }
 
-fn check_suffix(bits: u8) -> anyhow::Result<()> {
-    ensure!(bits <= 2, "invalid check suffix {bits}");
-    Ok(())
+fn check_suffix(bits: u8) -> anyhow::Result<Option<Suffix>> {
+    Ok(match bits {
+        0 => None,
+        1 => Some(Suffix::Check),
+        2 => Some(Suffix::Checkmate),
+        _ => bail!("invalid check suffix {bits}"),
+    })
 }
 
 enum Piece {
@@ -68,19 +75,22 @@ fn piece(bits: u8) -> anyhow::Result<Piece> {
     })
 }
 
-fn simple_pawn(b1: u8) -> San {
-    San::Normal {
-        role: Role::Pawn,
-        file: None,
-        rank: None,
-        capture: false,
-        to: square(b1),
-        promotion: None,
+fn simple_pawn(b1: u8) -> SanPlus {
+    SanPlus {
+        san: San::Normal {
+            role: Role::Pawn,
+            file: None,
+            rank: None,
+            capture: false,
+            to: square(b1),
+            promotion: None,
+        },
+        suffix: None,
     }
 }
 
-fn simple_piece(b1: u8, b2: u8) -> anyhow::Result<San> {
-    check_suffix((b2 & 0x1f) >> 3)?;
+fn simple_piece(b1: u8, b2: u8) -> anyhow::Result<SanPlus> {
+    let suffix = check_suffix((b2 & 0x1f) >> 3)?;
     if b2 & 0x02 != 0 {
         let role = match b2 >> 5 {
             1 => Role::Pawn,
@@ -90,12 +100,15 @@ fn simple_piece(b1: u8, b2: u8) -> anyhow::Result<San> {
             5 => Role::Bishop,
             bits => bail!("invalid drop piece {bits}"),
         };
-        return Ok(San::Put {
-            role,
-            to: square(b1),
+        return Ok(SanPlus {
+            san: San::Put {
+                role,
+                to: square(b1),
+            },
+            suffix,
         });
     }
-    Ok(match piece(b2 >> 5)? {
+    let san = match piece(b2 >> 5)? {
         Piece::Role(role) => San::Normal {
             role,
             file: None,
@@ -105,11 +118,12 @@ fn simple_piece(b1: u8, b2: u8) -> anyhow::Result<San> {
             promotion: None,
         },
         Piece::Castle(side) => San::Castle(side),
-    })
+    };
+    Ok(SanPlus { san, suffix })
 }
 
-fn full_pawn(b1: u8, b2: u8) -> anyhow::Result<San> {
-    check_suffix((b2 & 0x3f) >> 4)?;
+fn full_pawn(b1: u8, b2: u8) -> anyhow::Result<SanPlus> {
+    let suffix = check_suffix((b2 & 0x3f) >> 4)?;
     let to = square(b1);
     let file = match b2 >> 6 {
         1 => Some(
@@ -133,18 +147,19 @@ fn full_pawn(b1: u8, b2: u8) -> anyhow::Result<San> {
         6 => Some(Role::King),
         bits => bail!("invalid promotion {bits}"),
     };
-    Ok(San::Normal {
+    let san = San::Normal {
         role: Role::Pawn,
         file,
         rank: None,
         capture: file.is_some(),
         to,
         promotion,
-    })
+    };
+    Ok(SanPlus { san, suffix })
 }
 
-fn full_piece(b1: u8, b2: u8, b3: u8) -> anyhow::Result<San> {
-    check_suffix((b2 & 0x1f) >> 3)?;
+fn full_piece(b1: u8, b2: u8, b3: u8) -> anyhow::Result<SanPlus> {
+    let suffix = check_suffix((b2 & 0x1f) >> 3)?;
     let Piece::Role(role) = piece(b2 >> 5)? else {
         bail!("castling with disambiguation");
     };
@@ -156,14 +171,15 @@ fn full_piece(b1: u8, b2: u8, b3: u8) -> anyhow::Result<San> {
             (Some(from.file()), Some(from.rank()))
         }
     };
-    Ok(San::Normal {
+    let san = San::Normal {
         role,
         file,
         rank,
         capture: b2 & 0x04 != 0,
         to: square(b1),
         promotion: None,
-    })
+    };
+    Ok(SanPlus { san, suffix })
 }
 
 #[cfg(test)]
@@ -207,7 +223,9 @@ mod tests {
         ];
         assert_eq!(
             decode(&bytes, 8),
-            ["e4", "Nf3", "cxd5", "e8=Q", "Nbxd7", "Ra1d7", "O-O", "@e5"]
+            [
+                "e4", "Nf3", "cxd5+", "e8=Q", "Nbxd7", "Ra1d7", "O-O+", "@e5"
+            ]
         );
         assert_eq!(decode(&bytes, 2), ["e4", "Nf3"]);
         assert_eq!(decode(&[], 0), Vec::<String>::new());

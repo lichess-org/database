@@ -4,7 +4,7 @@ use serde::Deserialize;
 use shakmaty::{
     ByColor, CastlingMode, Color, EnPassantMode, Move, PositionError,
     fen::Fen,
-    san::San,
+    san::SanPlus,
     variant::{Variant, VariantPosition},
 };
 
@@ -64,7 +64,7 @@ impl TryFrom<i32> for LilaStatus {
 }
 
 pub enum Moves {
-    Sans(Vec<San>),
+    Sans(Vec<SanPlus>),
     Huffman(Vec<Move>),
 }
 

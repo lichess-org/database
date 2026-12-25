@@ -1,5 +1,7 @@
 use shakmaty::{
-    KnownOutcome, Move, Outcome, Position, Rank, Role, packed::PackedMoves, san::San,
+    KnownOutcome, Move, Outcome, Position, Rank, Role,
+    packed::PackedMoves,
+    san::{San, SanPlus},
     variant::VariantPosition,
 };
 
@@ -18,6 +20,12 @@ pub trait ReplayMove {
 impl ReplayMove for San {
     fn resolve(&self, pos: &VariantPosition) -> Option<Move> {
         resolve(pos, *self)
+    }
+}
+
+impl ReplayMove for SanPlus {
+    fn resolve(&self, pos: &VariantPosition) -> Option<Move> {
+        self.san.resolve(pos)
     }
 }
 

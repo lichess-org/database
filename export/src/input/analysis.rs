@@ -33,17 +33,20 @@ impl RawAnalysis {
             .unwrap_or_default();
         let mut evals = Vec::with_capacity(self.data.bytes().filter(|&b| b == b';').count() + 2);
         evals.push(init);
+        let mut has_variation = Vec::with_capacity(evals.capacity() - 1);
         for (index, info) in self.data.split(';').enumerate() {
             let ply = usize::from(self.start_ply.0) + index + 1;
             evals.push(
                 parse_eval(info, ply.is_multiple_of(2))
                     .with_context(|| format!("invalid analysis data {info:?}"))?,
             );
+            has_variation.push(info.trim_end_matches(',').split(',').count() > 2);
         }
         Ok(Analysis {
             start_ply: self.start_ply,
             date: self.date,
             evals,
+            has_variation,
         })
     }
 }
@@ -53,6 +56,7 @@ pub struct Analysis {
     start_ply: Ply,
     pub date: DateTime,
     evals: Vec<Eval>,
+    has_variation: Vec<bool>,
 }
 
 impl Analysis {
@@ -67,6 +71,14 @@ impl Analysis {
             }
         }
         aligned
+    }
+
+    /// Evals before and after the move played at `ply`, and if a better
+    /// variation was given.
+    pub fn move_evals(&self, ply: usize) -> Option<(Eval, Eval, bool)> {
+        let index = ply.checked_sub(usize::from(self.start_ply.0))?;
+        let has_variation = *self.has_variation.get(index)?;
+        Some((self.evals[index], self.evals[index + 1], has_variation))
     }
 }
 

@@ -130,10 +130,14 @@ fn raw_game(path: &Path) -> RawGame {
     raw
 }
 
-pub fn fixtures() -> Vec<(String, RawGame, Pgn)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+pub fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
-        .join("games");
+        .join(name)
+}
+
+pub fn fixtures() -> Vec<(String, RawGame, Pgn)> {
+    let dir = fixture_path("games");
     let mut ids: Vec<String> = fs::read_dir(&dir)
         .unwrap()
         .map(|entry| entry.unwrap().path())

@@ -397,7 +397,7 @@ fn write_atomic(out: &Path, path: &Path, bytes: &[u8]) -> io::Result<()> {
     File::open(target.parent().expect("parent directory"))?.sync_all()
 }
 
-fn create_dir_all_durable(dir: &Path) -> io::Result<()> {
+pub fn create_dir_all_durable(dir: &Path) -> io::Result<()> {
     if dir.try_exists()? {
         return Ok(());
     }

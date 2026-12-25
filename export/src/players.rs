@@ -12,7 +12,7 @@ use xxhash_rust::xxh3::Xxh3;
 
 use crate::{
     input::{UserId, UserInfo, Users},
-    output::{BorrowedPlayer, PlayerColumns, PlayerId},
+    output::{BorrowedPlayer, PgnPlayer, PlayerColumns, PlayerId},
 };
 
 pub struct Players {
@@ -140,6 +140,28 @@ impl Players {
 
     pub fn is_bot(&self, user_id: &UserId) -> bool {
         self.users.get(user_id).is_some_and(|info| info.bot)
+    }
+
+    pub fn pgn_player<'a>(&'a self, user_id: Option<&'a UserId>) -> PgnPlayer<'a> {
+        let Some(user_id) = user_id else {
+            return PgnPlayer {
+                name: "?",
+                title: None,
+            };
+        };
+        let info = self.users.get(user_id);
+        PgnPlayer {
+            name: info
+                .and_then(|info| info.name.as_deref())
+                .unwrap_or(user_id.as_str()),
+            title: info.and_then(|info| {
+                if info.bot {
+                    Some("BOT")
+                } else {
+                    info.title.as_deref()
+                }
+            }),
+        }
     }
 
     pub fn assign_id(&mut self, user_id: &UserId) -> PlayerId {
