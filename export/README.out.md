@@ -271,6 +271,10 @@ is stored as null values in both lists.
 If the final position is won or lost (by checkmate or a chess variant end
 condition), its evaluation is null in both lists. See `result` for the winner.
 
+Individual evaluations may be missing, in which case they are null in both
+lists. This includes rare implausible mate distances (more than 246 moves)
+reported by the engine.
+
 Mate distances are not proven.
 
 Evaluations were produced by various versions of Stockfish, Multi-Variant

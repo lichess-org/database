@@ -88,6 +88,10 @@ pub struct Eval {
     pub mate: Option<i16>,
 }
 
+/// Largest plausible mate distance, same as in fishnet. Based on `MAX_PLY` of
+/// Stockfish, so generous, because mate distances are in moves.
+const MAX_MATE: u16 = 246;
+
 fn parse_eval(info: &str, white_to_move: bool) -> anyhow::Result<Eval> {
     let mut fields = info.trim_end_matches(',').split(',');
     let cp_field = fields.next().unwrap_or_default();
@@ -99,12 +103,14 @@ fn parse_eval(info: &str, white_to_move: bool) -> anyhow::Result<Eval> {
             mate: None,
         });
     }
-    let mate = match mate_field.parse::<i32>() {
+    // Rarely, the engine harness reported garbage like -1055088735 (I12az6VF).
+    // Treat implausible mates as missing.
+    let mate = match mate_field.parse::<i16>() {
         Ok(0) => {
             let white_mated = mate_field != "+0";
             (white_mated == white_to_move).then_some(0)
         }
-        Ok(mate) => Some(i16::try_from(mate).context("mate out of range")?),
+        Ok(mate) => (mate.unsigned_abs() <= MAX_MATE).then_some(mate),
         Err(_) => None,
     };
     Ok(Eval { cp: None, mate })
@@ -158,7 +164,19 @@ mod tests {
         );
         assert!(analysis(0, None, "1,2,3,4,5").is_err());
         assert!(analysis(0, None, "1,2,3,4,,").is_ok());
-        assert!(analysis(0, None, ",99999").is_err());
+    }
+
+    #[test]
+    fn test_implausible_mate() {
+        // From I12az6VF
+        assert_eq!(
+            evals(0, "-1123;,-1055088735;-875;,-1071177782"),
+            [cp(-1123), NONE, cp(-875), NONE]
+        );
+        assert_eq!(
+            evals(0, ",246;,-246;,247;,-247;,-32768;,32768"),
+            [mate(246), mate(-246), NONE, NONE, NONE, NONE]
+        );
     }
 
     #[test]
