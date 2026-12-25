@@ -1,7 +1,9 @@
 use std::{
     collections::HashMap,
     iter,
+    num::NonZero,
     path::{Path, PathBuf},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -36,6 +38,8 @@ static GLOBAL: Jemalloc = Jemalloc;
 
 const BATCH_SIZE: usize = 10_000;
 
+const MAX_DEFAULT_THREADS: usize = 10;
+
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Parser)]
@@ -52,6 +56,10 @@ struct Args {
     /// opening tags in PGNs. Can be given multiple times
     #[clap(long, value_name = "TSV", requires = "pgns")]
     openings: Vec<PathBuf>,
+    /// Number of threads for formatting and for compressing PGNs [default:
+    /// number of available CPUs minus 1, at most 10]
+    #[clap(long, value_name = "N", requires = "pgns")]
+    threads: Option<NonZero<usize>>,
     #[clap(long, value_name = "YYYY-MM")]
     until: Option<Month>,
 }
@@ -70,12 +78,18 @@ fn main() -> anyhow::Result<()> {
     let openings = (!args.openings.is_empty())
         .then(|| Openings::read(&args.openings))
         .transpose()?;
-    let pgns = args.pgns.map(|dir| Pgns::new(dir, openings));
+    let threads = args.threads.unwrap_or_else(default_threads);
+    let pgns = args.pgns.map(|dir| Pgns::new(dir, openings, threads));
 
     // Database connection
     let db = Db::connect(&args.db)?;
 
     export(&db, &args.out, pgns, until)
+}
+
+fn default_threads() -> NonZero<usize> {
+    let available = thread::available_parallelism().map_or(1, NonZero::get);
+    NonZero::new((available - 1).min(MAX_DEFAULT_THREADS)).unwrap_or(NonZero::<usize>::MIN)
 }
 
 fn export(
@@ -687,7 +701,7 @@ mod tests {
         export(
             &t1,
             &out,
-            Some(Pgns::new(pgns.clone(), None)),
+            Some(Pgns::new(pgns.clone(), None, NonZero::new(2).unwrap())),
             month("2013-01"),
         )
         .unwrap();
@@ -708,7 +722,7 @@ mod tests {
         export(
             &t2,
             &out,
-            Some(Pgns::new(pgns.clone(), None)),
+            Some(Pgns::new(pgns.clone(), None, NonZero::new(2).unwrap())),
             month("2013-02"),
         )
         .unwrap();
@@ -724,7 +738,7 @@ mod tests {
         export(
             &t2,
             &out,
-            Some(Pgns::new(pgns.clone(), None)),
+            Some(Pgns::new(pgns.clone(), None, NonZero::new(2).unwrap())),
             month("2013-02"),
         )
         .unwrap();

@@ -3,6 +3,7 @@ use std::{
     fs::{self, File},
     io::{self, Write as _},
     mem,
+    num::NonZero,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -24,8 +25,6 @@ use crate::{
     players::Players,
 };
 
-const THREADS: usize = 10;
-
 const COMPRESSION_LEVEL: i32 = 19;
 
 // Like pzstd at this level
@@ -42,6 +41,7 @@ const HORDE_SINCE: DateTime = DateTime::from_millis(1_428_746_400_000);
 pub struct Pgns {
     dir: PathBuf,
     openings: Option<Openings>,
+    threads: NonZero<usize>,
     frame_size: usize,
     compressors: Compressors,
     month: Option<Month>,
@@ -49,12 +49,13 @@ pub struct Pgns {
 }
 
 impl Pgns {
-    pub fn new(dir: PathBuf, openings: Option<Openings>) -> Pgns {
+    pub fn new(dir: PathBuf, openings: Option<Openings>, threads: NonZero<usize>) -> Pgns {
         Pgns {
             dir,
             openings,
+            threads,
             frame_size: FRAME_SIZE,
-            compressors: Compressors::spawn(),
+            compressors: Compressors::spawn(threads),
             month: None,
             files: HashMap::new(),
         }
@@ -100,7 +101,7 @@ impl Pgns {
         let openings = self.openings.as_ref();
         let chunks = thread::scope(|scope| {
             let threads: Vec<_> = games
-                .chunks(games.len().div_ceil(THREADS))
+                .chunks(games.len().div_ceil(self.threads.get()))
                 .map(|games| {
                     scope.spawn(move || {
                         let mut chunk = HashMap::<LilaVariant, Chunk>::new();
@@ -272,10 +273,10 @@ struct Compressors {
 }
 
 impl Compressors {
-    fn spawn() -> Compressors {
+    fn spawn(threads: NonZero<usize>) -> Compressors {
         let (jobs, receiver) = mpsc::sync_channel::<Job>(1);
         let receiver = Arc::new(Mutex::new(receiver));
-        for _ in 0..THREADS {
+        for _ in 0..threads.get() {
             let receiver = Arc::clone(&receiver);
             thread::spawn(move || {
                 loop {
@@ -321,7 +322,7 @@ mod tests {
     #[test]
     fn test_frames() {
         let dir = TempDir::new().unwrap();
-        let compressors = Compressors::spawn();
+        let compressors = Compressors::spawn(NonZero::new(4).unwrap());
         let month: Month = "2026-11".parse().unwrap();
         let create = || PgnFile::create(dir.path(), LilaVariant::Atomic, month).unwrap();
 
