@@ -9,7 +9,7 @@ if [ -z "$month" ] || [ -z "$dir" ]; then
   exit 1
 fi
 
-game_db=${GAME_DB:-mongodb://172.16.0.50:27017,172.16.0.51:27017,172.16.0.52:27017/lichess}
+game_db=${GAME_DB:-mongodb://172.16.0.50:27017,172.16.0.52:27017,172.16.0.53:27017/lichess}
 
 openings=$(mktemp -d)
 trap 'rm -rf "$openings"' EXIT
