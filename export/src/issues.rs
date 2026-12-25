@@ -36,7 +36,7 @@ pub fn detect(
         if eval_wrong(evals) {
             issues.push(Issue::EvalWrong);
         }
-        if eval_suspect(raw.variant, analysis.date) {
+        if analysis.implausible || eval_suspect(raw.variant, analysis.date) {
             issues.push(Issue::EvalSuspect);
         }
     }

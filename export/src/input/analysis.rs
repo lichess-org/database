@@ -47,6 +47,12 @@ impl RawAnalysis {
             date: self.date,
             evals,
             has_variation,
+            implausible: self
+                .init
+                .iter()
+                .flat_map(|init| init.split(';'))
+                .chain(self.data.split(';'))
+                .any(has_implausible_mate),
         })
     }
 }
@@ -57,6 +63,8 @@ pub struct Analysis {
     pub date: DateTime,
     evals: Vec<Eval>,
     has_variation: Vec<bool>,
+    /// If implausible mates were dropped, so that other evals are also suspect.
+    pub implausible: bool,
 }
 
 impl Analysis {
@@ -91,6 +99,13 @@ pub struct Eval {
 /// Largest plausible mate distance, same as in fishnet. Based on `MAX_PLY` of
 /// Stockfish, so generous, because mate distances are in moves.
 const MAX_MATE: u16 = 246;
+
+fn has_implausible_mate(info: &str) -> bool {
+    info.split(',')
+        .nth(1)
+        .and_then(|mate| mate.parse::<i64>().ok())
+        .is_some_and(|mate| mate.unsigned_abs() > MAX_MATE.into())
+}
 
 fn parse_eval(info: &str, white_to_move: bool) -> anyhow::Result<Eval> {
     let mut fields = info.trim_end_matches(',').split(',');
@@ -177,6 +192,12 @@ mod tests {
             evals(0, ",246;,-246;,247;,-247;,-32768;,32768"),
             [mate(246), mate(-246), NONE, NONE, NONE, NONE]
         );
+
+        let implausible = |init, data| analysis(0, init, data).unwrap().implausible;
+        assert!(implausible(None, "-1123;,-1055088735;-875"));
+        assert!(implausible(None, "1;,247"));
+        assert!(implausible(Some(",-247"), "1"));
+        assert!(!implausible(Some("19"), "1000;;,246;,-246,e4 e5,e2e4;,+0"));
     }
 
     #[test]

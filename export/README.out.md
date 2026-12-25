@@ -242,7 +242,7 @@ Values so far, each with one example:
 | `last_move_fallback` | [`b379ui8i`](https://lichess.org/b379ui8i) (2013-12-12) | The time of the last move is unknown. `last_move` is set to `start` instead. |
 | `rating_suspect` | [`LTsSBxOG`](https://lichess.org/LTsSBxOG) (2022-12-23) | Some ratings were recorded incorrectly in games started on 2022-12-23 from 09:19 to 09:25 UTC. |
 | `eval_wrong` | [`zScvp5w0`](https://lichess.org/zScvp5w0) (2016-12-09) | Nearly all evaluations are stuck at the same mate distance. |
-| `eval_suspect` | [`gU2jExBi`](https://lichess.org/gU2jExBi) (2020-12-09) | Variant game analysed while evaluations were unreliable: from 2020-07-31 to 2020-08-15 in the opening, or from 2020-11-29 to 2020-12-27 because of using a neural network for standard chess (does not affect Chess960). |
+| `eval_suspect` | [`gU2jExBi`](https://lichess.org/gU2jExBi) (2020-12-09) | Evaluations may be unreliable, because the engine reported implausible mate distances (which are omitted), or because a variant game was analysed from 2020-07-31 to 2020-08-15 (affects the opening) or from 2020-11-29 to 2020-12-27 (using a neural network for standard chess, does not affect Chess960). |
 
 ### `moves` (*binary*)
 
