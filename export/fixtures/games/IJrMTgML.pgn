@@ -1,0 +1,16 @@
+[Event "Rated Antichess tournament https://lichess.org/tournament/tfbPIdSL"]
+[Site "https://lichess.org/IJrMTgML"]
+[White "CamFella"]
+[Black "animusartifex"]
+[Result "1-0"]
+[UTCDate "2017.04.15"]
+[UTCTime "00:00:02"]
+[WhiteElo "1772"]
+[BlackElo "1723"]
+[WhiteRatingDiff "+10"]
+[BlackRatingDiff "-11"]
+[TimeControl "300+0"]
+[Termination "Normal"]
+[Variant "Antichess"]
+
+1. e3 { [%clk 0:05:00] } c5 { [%clk 0:02:30] } 2. Ba6 { [%clk 0:04:58] } Nxa6 { [%clk 0:02:30] } 3. Qh5 { [%clk 0:04:55] } Nb4 { [%clk 0:02:27] } 4. Qxh7 { [%clk 0:04:53] } Nxa2 { [%clk 0:02:24] } 5. Rxa2 { [%clk 0:04:52] } Rxh7 { [%clk 0:02:22] } 6. Rxa7 { [%clk 0:04:50] } Rxh2 { [%clk 0:02:22] } 7. Rxh2 { [%clk 0:04:48] } Rxa7 { [%clk 0:02:21] } 8. Rh6 { [%clk 0:04:47] } Nxh6 { [%clk 0:02:16] } 9. g4 { [%clk 0:04:45] } Nxg4 { [%clk 0:02:16] } 10. Na3 { [%clk 0:04:39] } Nxe3 { [%clk 0:02:12] } 11. fxe3 { [%clk 0:04:34] } Rxa3 { [%clk 0:02:08] } 12. bxa3 { [%clk 0:04:33] } e5 { [%clk 0:02:01] } 13. Kf2 { [%clk 0:04:25] } g5 { [%clk 0:01:49] } 14. c3 { [%clk 0:04:14] } Qa5 { [%clk 0:01:40] } 15. a4 { [%clk 0:04:06] } Qxc3 { [%clk 0:01:38] } 16. dxc3 { [%clk 0:04:03] } b5 { [%clk 0:01:38] } 17. axb5 { [%clk 0:04:01] } Ba6 { [%clk 0:01:37] } 18. bxa6 { [%clk 0:03:59] } d6 { [%clk 0:01:31] } 19. a7 { [%clk 0:03:56] } Kd7 { [%clk 0:01:28] } 20. a8=K { [%clk 0:03:53] } f6 { [%clk 0:01:23] } 21. Ka7 { [%clk 0:03:51] } Be7 { [%clk 0:01:18] } 22. Ka6 { [%clk 0:03:49] } c4 { [%clk 0:01:09] } 23. Ba3 { [%clk 0:03:46] } Bf8 { [%clk 0:00:58] } 24. Bxd6 { [%clk 0:03:44] } Kxd6 { [%clk 0:00:58] } 25. Ka5 { [%clk 0:03:40] } g4 { [%clk 0:00:54] } 26. Ke2 { [%clk 0:03:33] } g3 { [%clk 0:00:49] } 27. Kd3 { [%clk 0:03:32] } cxd3 { [%clk 0:00:47] } 28. Ne2 { [%clk 0:03:31] } dxe2 { [%clk 0:00:45] } 29. Ka4 { [%clk 0:03:26] } e1=N { [%clk 0:00:37] } 30. Ka3 { [%clk 0:03:22] } Nf3 { [%clk 0:00:34] } 31. Kb4 { [%clk 0:03:12] } Kc5 { [%clk 0:00:32] } 32. Kxc5 { [%clk 0:03:11] } Bxc5 { [%clk 0:00:29] } 33. c4 { [%clk 0:03:09] } Bxe3 { [%clk 0:00:28] } 34. c5 { [%clk 0:03:08] } Bxc5# { [%clk 0:00:28] } 1-0

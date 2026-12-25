@@ -1,0 +1,53 @@
+{
+  "game": {
+    "_id": "IJrMTgML",
+    "us": [
+      "camfella",
+      "animusartifex"
+    ],
+    "p0": {
+      "e": 1772,
+      "d": 10
+    },
+    "p1": {
+      "e": 1723,
+      "be": true,
+      "d": -11
+    },
+    "s": 60,
+    "t": 68,
+    "c": {
+      "$binary": {
+        "base64": "BQAAK6gAaigAAAAA",
+        "subType": "00"
+      }
+    },
+    "cw": {
+      "$binary": {
+        "base64": "hFaoXwhAxeMHAW6x+Z7sbRDzJYhFhIyoYkhJHwbhwLk1g4LouA==",
+        "subType": "00"
+      }
+    },
+    "cb": {
+      "$binary": {
+        "base64": "hG2n1hxsZd2gfBxhqB+KYaDlHNgwMcZc4rwXvV0HdrxsHYozLPXHg4uA",
+        "subType": "00"
+      }
+    },
+    "v": 6,
+    "ca": {
+      "$date": "2017-04-15T00:00:02.138Z"
+    },
+    "ua": {
+      "$date": "2017-04-15T00:04:26.078Z"
+    },
+    "tid": "tfbPIdSL",
+    "pg": {
+      "$binary": {
+        "base64": "IhRFoEWEfEBLgH5EQYRBZH5kRmR5ZHlkRmR9YH2EM3OEQoBihKKAQmSCgCRpIDQSREADUkSSgAyMQEWghYAdBl4ghwwtRiBmoEUgE0Kgb6BdpF0kRCAzYSAyWiCaQGGAoUBDIKAGQiBqgEsgVCBUJFSkE2KkFFS0",
+        "subType": "00"
+      }
+    },
+    "w": true
+  }
+}

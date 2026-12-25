@@ -34,7 +34,6 @@ lazy val app = project
       "com.typesafe.akka"                 %% "akka-stream"              % "2.6.21",
       "com.typesafe.akka"                 %% "akka-slf4j"               % "2.6.21",
       "org.playframework"                 %% "play-json"                % "3.0.6",
-      "com.github.lichess-org"             % "compression"              % "3.2.1",
       "org.slf4j"                          % "slf4j-nop"                % "2.0.18"
       // "ch.qos.logback"      % "logback-classic"          % "1.4.14"
     )
