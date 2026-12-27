@@ -8,9 +8,13 @@ use shakmaty::{
     variant::{Variant, VariantPosition},
 };
 
-use crate::input::{
-    Analysis, BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, HuffmanMoves,
-    UserId, draw_offers::DRAW_OFFERS_RECORDED_SINCE,
+use crate::{
+    input::{
+        Analysis, BinaryPgnMoves, Centis, Clock, ClockHistory, DrawOffers, GameId, HuffmanMoves,
+        UserId, draw_offers::DRAW_OFFERS_RECORDED_SINCE,
+    },
+    issues,
+    output::Issue,
 };
 
 #[derive(Debug, Copy, Clone, Deserialize)]
@@ -268,15 +272,18 @@ impl RawGame {
             .context("start ply after last ply")
     }
 
-    pub fn moves(&self) -> anyhow::Result<Moves> {
+    pub fn moves(&self, issues: &mut Vec<Issue>) -> anyhow::Result<Moves> {
         let plies = self.plies()?;
         Ok(match &self.huffman_moves {
             Some(huffman_moves) => {
-                ensure!(
-                    self.variant == LilaVariant::Standard,
-                    "huffman moves in {:?} game",
-                    self.variant
-                );
+                if self.variant != LilaVariant::Standard {
+                    ensure!(
+                        issues::maybe_antichess_as_standard(self),
+                        "huffman moves in {:?} game",
+                        self.variant
+                    );
+                    issues.push(Issue::VariantWrong);
+                }
                 ensure!(
                     self.initial_fen.is_none()
                         || Fen::from_position(&self.initial_position()?, EnPassantMode::Legal)
@@ -345,5 +352,68 @@ impl RawPlayer {
 
     pub fn berserked(&self) -> bool {
         self.berserked
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mongodb::bson::{self, Binary, spec::BinarySubtype};
+
+    use super::*;
+
+    #[test]
+    fn test_huffman_moves_in_variant_game() {
+        let issues = |variant: LilaVariant, start: &str, last_move: &str| {
+            let raw: RawGame = bson::deserialize_from_document(doc! {
+                "_id": "abcdefgh",
+                "ca": DateTime::parse_rfc3339_str(start).unwrap(),
+                "ua": DateTime::parse_rfc3339_str(last_move).unwrap(),
+                "s": 35,
+                "t": 0,
+                "v": variant as i32,
+                "hp": Binary { subtype: BinarySubtype::Generic, bytes: vec![] },
+            })
+            .unwrap();
+            let mut issues = Vec::new();
+            raw.moves(&mut issues).map(|_| issues)
+        };
+
+        // https://lichess.org/0qmiBs6n
+        let (start, last_move) = ("2022-12-23T07:00:29.673Z", "2022-12-23T07:02:38.456Z");
+        assert_eq!(
+            issues(LilaVariant::Antichess, start, last_move).unwrap(),
+            [Issue::VariantWrong]
+        );
+        assert_eq!(issues(LilaVariant::Standard, start, last_move).unwrap(), []);
+        assert!(issues(LilaVariant::Atomic, start, last_move).is_err());
+
+        // Ongoing during the incident
+        assert_eq!(
+            issues(
+                LilaVariant::Antichess,
+                "2022-12-20T00:00:00Z",
+                "2022-12-26T00:00:00Z"
+            )
+            .unwrap(),
+            [Issue::VariantWrong]
+        );
+
+        // Finished before or started after
+        assert!(
+            issues(
+                LilaVariant::Antichess,
+                "2022-12-23T06:55:00Z",
+                "2022-12-23T07:00:49Z"
+            )
+            .is_err()
+        );
+        assert!(
+            issues(
+                LilaVariant::Antichess,
+                "2022-12-23T07:20:00Z",
+                "2022-12-23T07:25:00Z"
+            )
+            .is_err()
+        );
     }
 }

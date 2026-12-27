@@ -239,8 +239,9 @@ Values so far, each with one example:
 | `result_wrong` | [`fn42iwjc`](https://lichess.org/fn42iwjc) (2013-01-01) | `result` contradicts the final position. |
 | `result_suspect` | [`lTs9Ia8d`](https://lichess.org/lTs9Ia8d) (2021-03-12) | `result` may be wrong, because the game ended by time forfeit or abandonment during a server outage (2021-03-08 06:51 to 06:56 UTC, or 2021-03-12 07:02 to 07:07 UTC). |
 | `fen_castling_wrong` | [`jGXssOGn`](https://lichess.org/jGXssOGn) (2023-11-11) | The castling rights in the initial `fen` of a Chess960 game do not match the position of the rooks. |
+| `variant_wrong` | [`5cbV3s11`](https://lichess.org/5cbV3s11) (2022-12-23) | The Antichess game was continued under standard chess rules, due to an incident on 2022-12-23 from 07:01 to 07:20 UTC. |
 | `last_move_fallback` | [`b379ui8i`](https://lichess.org/b379ui8i) (2013-12-12) | The time of the last move is unknown. `last_move` is set to `start` instead. |
-| `rating_suspect` | [`LTsSBxOG`](https://lichess.org/LTsSBxOG) (2022-12-23) | Some ratings were recorded incorrectly in games started on 2022-12-23 from 09:19 to 09:25 UTC. |
+| `rating_suspect` | [`LTsSBxOG`](https://lichess.org/LTsSBxOG) (2022-12-23) | Some ratings were recorded incorrectly in games started on 2022-12-23 from 09:19 to 09:25 UTC. Antichess games with the last move on 2022-12-23 from 07:00:50 to 07:20 UTC may have been rated as standard chess. |
 | `eval_wrong` | [`zScvp5w0`](https://lichess.org/zScvp5w0) (2016-12-09) | Nearly all evaluations are stuck at the same mate distance. |
 | `eval_suspect` | [`gU2jExBi`](https://lichess.org/gU2jExBi) (2020-12-09) | Evaluations may be unreliable, because the engine reported implausible mate distances (which are omitted), or because a variant game was analysed from 2020-07-31 to 2020-08-15 (affects the opening) or from 2020-11-29 to 2020-12-27 (using a neural network for standard chess, does not affect Chess960). |
 

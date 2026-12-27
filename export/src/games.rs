@@ -253,10 +253,12 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
     let pos = raw.initial_position()?;
     let fen = exported_fen(raw.variant, &pos);
     let plies = raw.plies()?;
-    let replayed = match raw.moves()? {
+    let mut issues = Vec::new();
+    let replayed = match raw.moves(&mut issues)? {
         Moves::Sans(sans) => replay::replay(pos, &sans, plies, result),
         Moves::Huffman(moves) => replay::replay(pos, &moves, plies, result),
     };
+    issues.extend(replayed.issues);
     let clock_history = raw.clock_history()?;
     let cutoff = month.cutoff().context("month overflow")?;
     let analysis = raw
@@ -275,7 +277,7 @@ fn convert(raw: RawGame, month: Month, players: &mut Players) -> anyhow::Result<
         user_ids,
         clock_history.as_ref(),
         analysis.zip(evals.as_deref()),
-        replayed.issues,
+        issues,
     );
     let berserk = ByColor::new_with(|color| raw.player(color).berserked());
     let move_times = raw

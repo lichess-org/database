@@ -30,8 +30,10 @@ impl ReplayMove for SanPlus {
 }
 
 impl ReplayMove for Move {
-    fn resolve(&self, _pos: &VariantPosition) -> Option<Move> {
-        Some(*self)
+    fn resolve(&self, pos: &VariantPosition) -> Option<Move> {
+        // Decoding implies legality, but only in standard chess. See
+        // Issue::VariantWrong.
+        (matches!(pos, VariantPosition::Chess(_)) || pos.is_legal(*self)).then_some(*self)
     }
 }
 
@@ -215,6 +217,39 @@ mod tests {
         let gap = replay(&["e4", "e5", "Nc6"]);
         assert_eq!(gap.issues, [Issue::MissingMoves, Issue::IllegalMove]);
         assert_eq!(gap.moves, replay(&["e4", "e5"]).moves);
+    }
+
+    #[test]
+    fn test_antichess_continued_as_standard() {
+        // https://lichess.org/0qmiBs6n
+        let sans = sans(&[
+            "e4", "c5", "Qh5", "d5", "Qxh7", "Rxh7", "exd5", "Qxd5", "Bc4", "Qxd2+", "Kf1",
+            "Qxc1+", "Ke2",
+        ]);
+        let mut pos = VariantPosition::new(Variant::Chess);
+        let moves: Vec<Move> = sans
+            .iter()
+            .map(|san| {
+                let m = san.to_move(&pos).unwrap();
+                pos.play_unchecked(m);
+                m
+            })
+            .collect();
+        let replay = |variant: Variant| {
+            super::replay(
+                VariantPosition::new(variant),
+                &moves,
+                moves.len() as u16,
+                WHITE,
+            )
+        };
+        assert_eq!(replay(Variant::Chess).issues, []);
+        let antichess = replay(Variant::Antichess);
+        assert_eq!(antichess.issues, [Issue::IllegalMove]);
+        assert_eq!(
+            antichess.moves,
+            replay_all(VariantPosition::new(Variant::Antichess), &sans[..10], WHITE).moves
+        );
     }
 
     #[test]

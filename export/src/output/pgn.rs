@@ -53,7 +53,7 @@ fn sans_and_opening<'a>(
 ) -> anyhow::Result<(Vec<SanPlus>, Option<&'a Opening>)> {
     let mut opening = None;
     let mut pos = Chess::default();
-    let sans = match raw.moves()? {
+    let sans = match raw.moves(&mut Vec::new())? {
         Moves::Huffman(moves) => moves
             .into_iter()
             .enumerate()
@@ -443,7 +443,7 @@ mod tests {
             })
             .unwrap();
             raw.analysis = Some(analysis.parse().unwrap());
-            let Moves::Sans(sans) = raw.moves().unwrap() else {
+            let Moves::Sans(sans) = raw.moves(&mut Vec::new()).unwrap() else {
                 panic!("expected sans");
             };
             let mut movetext = String::new();

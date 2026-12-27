@@ -14,9 +14,8 @@ pub fn detect(
     user_ids: ByColor<&UserId>,
     clock_history: Option<&ByColor<Vec<Centis>>>,
     analysis: Option<(&Analysis, &[Eval])>,
-    replay_issues: Vec<Issue>,
+    mut issues: Vec<Issue>,
 ) -> Vec<Issue> {
-    let mut issues = replay_issues;
     if user_ids.white == user_ids.black {
         issues.push(Issue::SelfPlay);
     }
@@ -78,6 +77,12 @@ static NNUE: LazyLock<Range<DateTime>> =
 static RATINGS: LazyLock<Range<DateTime>> =
     LazyLock::new(|| utc("2022-12-23T09:19:00Z")..utc("2022-12-23T09:25:00Z"));
 
+// Antichess had the wrong variant id, so ongoing games were loaded as standard
+// chess and finished with standard ratings. Starts early enough to include games
+// that were lost on time after the last move.
+static ANTICHESS_AS_STANDARD: LazyLock<Range<DateTime>> =
+    LazyLock::new(|| utc("2022-12-23T07:00:50Z")..utc("2022-12-23T07:20:00Z"));
+
 static OUTAGES: LazyLock<[Range<DateTime>; 2]> = LazyLock::new(|| {
     [
         utc("2021-03-08T06:51:00Z")..utc("2021-03-08T06:56:00Z"),
@@ -103,8 +108,18 @@ fn fen_castling_wrong(raw: &RawGame) -> bool {
         })
 }
 
+/// Whether the game was an ongoing Antichess game at any time during the
+/// incident, so that it may have been continued as standard chess.
+pub fn maybe_antichess_as_standard(raw: &RawGame) -> bool {
+    raw.variant == LilaVariant::Antichess
+        && raw.start < ANTICHESS_AS_STANDARD.end
+        && raw.last_move() >= ANTICHESS_AS_STANDARD.start
+}
+
 fn rating_suspect(raw: &RawGame) -> bool {
     RATINGS.contains(&raw.start)
+        || (raw.variant == LilaVariant::Antichess
+            && ANTICHESS_AS_STANDARD.contains(&raw.last_move()))
 }
 
 fn result_suspect(raw: &RawGame, plies: u16, clock_history: Option<&ByColor<Vec<Centis>>>) -> bool {
@@ -207,6 +222,24 @@ mod tests {
         assert!(rating_suspect(&created("2022-12-23T09:19:00Z")));
         assert!(rating_suspect(&created("2022-12-23T09:24:59.999Z")));
         assert!(!rating_suspect(&created("2022-12-23T09:25:00Z")));
+    }
+
+    #[test]
+    fn test_rating_suspect_antichess_as_standard() {
+        let last_move = |variant: i32, time: &str| {
+            raw_game(doc! {
+                "v": variant,
+                "ca": DateTime::parse_rfc3339_str("2022-12-23T06:59:10Z").unwrap(),
+                "ua": DateTime::parse_rfc3339_str(time).unwrap(),
+            })
+        };
+        assert!(!rating_suspect(&last_move(6, "2022-12-23T07:00:49.999Z")));
+        // https://lichess.org/xOczD4Az
+        assert!(rating_suspect(&last_move(6, "2022-12-23T07:00:56.550Z")));
+        // https://lichess.org/HrvUrtWh
+        assert!(rating_suspect(&last_move(6, "2022-12-23T07:09:43.268Z")));
+        assert!(!rating_suspect(&last_move(6, "2022-12-23T07:20:00Z")));
+        assert!(!rating_suspect(&last_move(7, "2022-12-23T07:09:43.268Z")));
     }
 
     fn result_suspect_without_history(raw: &RawGame) -> bool {
