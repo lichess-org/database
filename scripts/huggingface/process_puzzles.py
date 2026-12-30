@@ -1,3 +1,8 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["modal"]
+# ///
+
 import modal
 
 app = modal.App("lichess-puzzles")
