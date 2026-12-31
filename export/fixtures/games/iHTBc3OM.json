@@ -1,0 +1,60 @@
+{
+  "game": {
+    "_id": "iHTBc3OM",
+    "us": [
+      "soco65",
+      "antoniojogaonline13"
+    ],
+    "p0": {
+      "e": 1811,
+      "d": -6
+    },
+    "p1": {
+      "e": 1771,
+      "d": 6
+    },
+    "s": 35,
+    "t": 92,
+    "c": {
+      "$binary": {
+        "base64": "AwAARmAAPxk=",
+        "subType": "00"
+      }
+    },
+    "cw": {
+      "$binary": {
+        "base64": "tFS4QAuBQEyGAQ9qIRTI6G2SYYkS0Gpri6QWyRugfX5NrQaxRArVyMdhpEaM9jzGsphbeGSg",
+        "subType": "00"
+      }
+    },
+    "cb": {
+      "$binary": {
+        "base64": "tEqwQCbHuTg+RgPocoGYtB2Xo/SnPQ7BVGgK4bRiWRBPSgFfouh2K0sB3H0w5x1oTADRhbOHgA==",
+        "subType": "00"
+      }
+    },
+    "ca": {
+      "$date": "2026-10-15T00:00:09.248Z"
+    },
+    "ua": {
+      "$date": "2026-10-15T00:06:08.216Z"
+    },
+    "tid": "6thWLC9d",
+    "hp": {
+      "$binary": {
+        "base64": "lJ/tBs+/7pd1z/lLfyzgbi+41eV/++IVtkCB7biuZuPirfcgXytCsslza5cNc326N1M0l8d5/A==",
+        "subType": "00"
+      }
+    },
+    "w": false,
+    "an": true
+  },
+  "analysis": {
+    "_id": "iHTBc3OM",
+    "init": "19",
+    "data": "15;42;16;17;22;46;39;65;60;66;51;114,,c5 Nf3 cxd4 Nxd4 Bb7 O-O Nc6 Nxc6 Qxd1 Rxd1,YI;14,,Nf3 Bb4 O-O Nf6 e5 Ne4 Nxe4 Bxe4 Ng5 Bd5,gv;22;1;23;20;22;16;36;-5;67,,c5 e5 Ne8 Rad1 Qc7 Rc1 Rd8 Qe1 g6 Ne4 c4 Bc2,YI;37;32;-13;-14;-19;-17;-23;-10;-24;50,,Rac8 a3 Qb8 Qf2 Nd3 Bxd3 Rxd3 Ba7 Qe5 Rfd1,46;55;103;22,,Nd5 Qd6 Nxe7+ Qxe7 Bb3 Rd3 Rc3 Rad8 Rxd3 Rxd3 Nc1,sJ;93,,Qc4 Qf2 Rac8 Rfd1 Bf8 Rxd8 Nxd8 Bd1 Qe6 Rb1 Qe7 Bb3,YA;60;124,,Qb8 Bxe6 fxe6 Nd1 a5 Bb6 Rxc1 Nxc1 Rc8 Be3 Nd7 Nd3,Y5;-279,,Bb6 Re8 Rd1 Qc6 Qf2 Nf4 Rd2 Nd7 Be3 Nf8 Nd5 Nxd5,uP;-36,,Bxd5 Rd1 Qc6 Nxd5 Nxd5 Rxd5 Rxd5 exd5 Qxd5 Qb1 Rd8 Ng3,XJ;-257,,exd5 Nc7 Bb6 Re8 Rd1 f5 d6 Bxd6 Bc5 Re6 Ng3 g6,CJ;0,,Bxd5 Rd1 Qc6 exd5 Rxd5 Ng3 Qd7 Qe2 Nd4 Qd3 Rc4 Rfe1,XJ;0;2;2;0;0;8;7;88,,Qe8 h3 Rd7 Kh2 Qd8 Qb1 Kh8,08;99;115;-17,,Ne3 Kh7 Ng4 g5 h4 Nf4 hxg5 Qh5+ Nh2 Rc8 Qd2 fxg5,Lu;22;24;602,,Nd4 Rd1 Rc8 Qe3 Qh7 Bxg5 Nxf5 exf5 fxg5 Qxg5+ Qg7 Qh4,SB;-100,,Bxg5 Qc4 Bxf4 exf4 Qa1 Kf7 Rc1 Qe6 Qb1 Kf8,VM;121,,Nd3 Rd2 Nxc1 Rxd8+ Kh7 Bg7 Qa2 Rh8+ Kg6 h4 Ne2 h5+,Dt;155;603,,Kh7 Qd6 Ne6 h4 gxh4 Kh2 Bc8 Be3 Qd7 Qb6 Ng7 Qxf6,!3;560;602;602;823,,Qd7 Qxd7 Bxd7 Bxf4 Bxf5 Bxe5 Bxe4 fxe4 fxe5 Kg1 Kf7 Kf2,1Z;122,,Nh6+ Kh7 Nxf7 Bxf7 Qxg5 Nd3 Qd2 Bc4 g3 Kg7 Kg1 Kf6,LV;857,,Kh7 Qh6+ Kg8 h3 Qc7 Qg5+ Kh7 Kh2 Bg6 Ne3 Bh5 Nd5,!3;235,,Nh6+ Kg7 Nxf7 Bxf7 h4 Kf8 g3 Ne7 Qxe5 Bc4 Qg5 Be2,LV;632,,Kf8 Qd2 Qd7 Qh6+ Kg8 Qg5 Kh7 Kh2 Nf4 Qf6 Bg6 Qxe5,!9;614;637;67,,Kg1 Ne7 Qf6+ Qf7 Qd6 Bc6 Nxe7 Qxe7 Qxc6 Qg5 Qc8+ Kg7,hg;692,,Nh8 g4 Nf7 Nxf7 Qxf7 Kg2 Qe7 Qxe7+ Kxe7 Kg3 Ke6,U?;682;682;607;856,,Ne6 Nf5 Kg8 Kg2 Nc7 Nh6+ Kf8 Qd6+ Ke8 Qxe5+ Ne6 Nf5,DS;630;587;578;547;540;533;510;729,,Be8 Qf6+ Bf7 Qd6+ Ke8 Qxe5+ Ne6 Qb8+ Nd8 Nf5 Bg8 Kg3,18;284,,Nxf7 Nc6 Qc7 Kg8 Qc8+ Kxf7 Qxc6 Qg7 Qd7+ Kf8 Qd6+ Kg8,V1;237;0,,Qg5+ Kh8 exf5 Be8 Qd8 Qa7+ Kg2 Qd7 Qxd7 Bxd7 Kf2 Kg8,7M;0;0;0;-43;135,,Qh2+ Ke3 Qg1+ Ke2 Bc4+ Kd2 Qf2+ Kc1 Qe3+ Kc2 Bb3+ Kb1,Dp",
+    "date": {
+      "$date": "2026-10-20T23:29:23.603Z"
+    }
+  }
+}

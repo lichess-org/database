@@ -1,0 +1,61 @@
+{
+  "game": {
+    "_id": "1wKQzy0d",
+    "us": [
+      "briggen40",
+      "ahuman"
+    ],
+    "p0": {
+      "e": 1411,
+      "p": true,
+      "d": 98
+    },
+    "p1": {
+      "e": 1309,
+      "d": -15
+    },
+    "s": 30,
+    "t": 43,
+    "c": {
+      "$binary": {
+        "base64": "AgAAIXsAI/QAAAAA",
+        "subType": "00"
+      }
+    },
+    "cw": {
+      "$binary": {
+        "base64": "V2HhuHhZNUnhtDa3UKIchI6Y3wZC7IO9YA==",
+        "subType": "00"
+      }
+    },
+    "cb": {
+      "$binary": {
+        "base64": "U0FrAfhkkcEcsILIZRe2KEuE8J20axgGvRg=",
+        "subType": "00"
+      }
+    },
+    "v": 2,
+    "ca": {
+      "$date": "2017-04-15T00:12:10.973Z"
+    },
+    "ua": {
+      "$date": "2017-04-15T00:15:23.380Z"
+    },
+    "if": "nrkbrqbn/pppppppp/8/8/8/8/PPPPPPPP/NRKBRQBN w KQkq - 0 1",
+    "pg": {
+      "$binary": {
+        "base64": "KyxGpCRPpE8kpIBkZCJBpEqASKRIJHWAG2Vgc6BFYGykS0BQIENAWSBBQHWktYBvQFcgI0lEJEBgQGRNgGmAU4haIEKAQmRCREJENEdQ",
+        "subType": "00"
+      }
+    },
+    "w": true,
+    "an": true
+  },
+  "analysis": {
+    "_id": "1wKQzy0d",
+    "data": "31;44;16;141,,Bxa2 Nb3 Bxb1 Kxb1 Nb6 Bxb8 Kxb8 Nf2 Ng6 e3 e5 g3 d5 Bh5,!i;126;144;35,,Nb3 exf4 Qxf4 Ng6 Qf2 Bh4 g3 Bg5 Rf1 Be6 e3 Nb6 Nd4 Bf6,ar;168,,Bxa2 c3,!i;9,,Nb3 Nb6 Nf2 Bf6 e3 g6 Nd3 Bc4 Be2 Re8 Nf4 d5 Qf2 Nf7,ar;0;0;8;0;30;6;37;-344,,Ng3 Rf6 Bf3 c6 e4 fxe4 Nxe4 Rf7 Nec5 d6 Ne6 Qe7 Qe2 Nc7,hw;135,,fxg4 Qe2 Nb6 Nc5 Re8 Ng3 d6 Nd3 Nc4 e4 Qf6 c3 Qg5 b3,LE;56,,Nc5 Rd6,rI;379,,Rf6 g4 Nh4 Qh3 Rf7 Ng3 g6 Bd3 Nb6 Rf1 Rxf1+ Qxf1 Qxf1+ Nxf1,OT;9,,Nc5,rI;343,,Rf6,OT;0,,Nc5,rI;290,,Rf6 g4 Nb6 Nc5 Qc6 Kc1 Nh4 Qe2 Nxf5 gxf5 Rxf5 Ng3 Rf7 Nd3,OT;171,,Nc5 Nb6 Nxa6+ bxa6 Ra1 Qxb2 Qb1 Qb5 Qxb5 axb5 Bxg6 hxg6 Kd3 Bg5,rI;131;91;100;-160,,Nf2 Rf6 Qxf6 gxf6 Ra1 Qxa1 Nxa1 f5 Nd3 d6 c4 c6 Nc2 Nc7,hn;-134;-629,,Rc1 Rc6 Qf4 Rc3 Kd1 Nb6 Nf2 Nc4 Ng4 Na3 Qd2 Rxc2 Rxc2 Qxb3,ec;1288,,Ra2 Rc1 Qxb3 Ng3 Nb6 Ne2 Qd5 Qf3 Bg5+ Kd1 Qxf3 gxf3 Bxc1 Nxc1,Oi;1236;1272;1247;1296;1262;,15,Nb6 Nd1,AP;,17;10902;5431;,1,Kb8 Qf8,65",
+    "date": {
+      "$date": "2017-04-15T00:16:54.052Z"
+    }
+  }
+}

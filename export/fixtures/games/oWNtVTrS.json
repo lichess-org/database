@@ -1,0 +1,60 @@
+{
+  "game": {
+    "_id": "oWNtVTrS",
+    "us": [
+      "bobjgirl",
+      "higherprimate"
+    ],
+    "p0": {
+      "e": 1965,
+      "d": -11
+    },
+    "p1": {
+      "e": 2003,
+      "d": 12
+    },
+    "s": 35,
+    "t": 74,
+    "c": {
+      "$binary": {
+        "base64": "AQAAF6cAE7cAAAAA",
+        "subType": "00"
+      }
+    },
+    "cw": {
+      "$binary": {
+        "base64": "kFo5EQopIzQlBxchWiJ9XYSkFtBerEo1cJAYdhQxQJ7ZxgA=",
+        "subType": "00"
+      }
+    },
+    "cb": {
+      "$binary": {
+        "base64": "kEAYZoYwIPQ1CGehagFUH5x6BSFJCPCgKsfh0JCsV3ThrnA=",
+        "subType": "00"
+      }
+    },
+    "v": 10,
+    "ca": {
+      "$date": "2017-04-15T00:12:04.914Z"
+    },
+    "ua": {
+      "$date": "2017-04-15T00:14:29.971Z"
+    },
+    "tid": "nfQEmUK2",
+    "pg": {
+      "$binary": {
+        "base64": "IyVqgB0bZqBaoF6AQMBtoBIkHGaAOnWATKBAwF6kXqTZgAFrgGBgeqS6QHqMeSBrgGiAe6ByomGiYWRhhGFEcqyyQGsiq4CrQGukcyJ0gG2ifoR7anAgfmRzRHqKcSBrjGtEeqpwIGkqaSR7qHIidKBqQG1AayLnYABxIl6geiIVlYBVpFwiTKBzgmik",
+        "subType": "00"
+      }
+    },
+    "w": false,
+    "an": true
+  },
+  "analysis": {
+    "_id": "oWNtVTrS",
+    "data": "57;31;54;186,,d5,ZJ;160;163;170;224,,Nf6 O-O Nc6 Nc3 O-O e5 Ne8 Qe2 dxe5 Nxe5 Nxe5 dxe5 P@f5 Qh5,!T;189;312,,Ngf6 e5 dxe5 dxe5 Nd5 Re1 O-O Bxh7+ Kxh7 P@f6 gxf6 exf6 N5xf6 P@h6,!T;216,,Re1,fe;335,,Ne7 Ng5,!0;54,,Bc4 Qe7 dxe5 Bxe5 Qb3 P@e6 P@d4 Bf6 Re1 Qf8 Nbd2 Be7 e5 dxe5,tA;94;41,,Ng5 Ng6,vM;60;-16,,Be3 O-O Nbd2 a6 Bc2 b6 Ba4 Bb7 Re1 h6 Bc6 Bxc6 dxc6 Nc5,cu;18;-97,,Re1,fe;-80;-563,,N@h5 B@f4 Nxf4 exf4 B@h5 Bb5 Bxg6 N@e2+ Kh2 hxg6 Na3 B@d3 Nxb5 Bxb5;-494;-861,,Nc4 Nxh3+ gxh3 Bxh3 Re1 B@a6 b3 Bxc4 bxc4 P@f4 N@d3 Bg4 N@h2 N@h3+,lA;-833;-859;-814;-1389,,Kg2 B@g4,go;-610,,Nxf2,xn;-819,,Rg1 B@h5,eg;-539,,B@h5;-777,,Bxf4 exf4 B@d4 B@e5 N@f5 P@g3+ Kh1 gxf2 N@h6+ Kh8 Re2 P@h3 N3xh4 P@g2+,cD;-332,,Bxg3+ fxg3 P@f2 Bxf4 fxe1=R Qxe1 B@g4 B@d1 R@h3+ Kg1 exf4 P@g2 fxg3 Nxg3,Fw;-364;-83,,Bxg3+ fxg3 Nxe2 Qxe2 P@d3 Qxd3 R@f2+ B@g2 B@e2 N@h6+ gxh6 N@g4 Bxd3 Nxf2,Fw;-257,,Bxh4 P@g4 Bxd8 R@h3+ Kg2 Raxd8 N@e7+ Kh8 N1h2 gxf3+ Kxh3 N@f4+ Bxf4 Nxf4+,wF;-137;-276,,Nxg3 P@g4 B@h3 gxf3 Qxf3 N@h4 Qg4 P@f4 Nh5 R@g6 N@f6+ Kh8 Qxh4 Rxf6,fw;198,,P@g4 B@g2;-215,,B@h4;50,,P@g4 B@h3 B@a6 Qg2 Bxf1 Qxf1 gxf3 N@f5 R@e2+ P@g2 Rxg2+ Bxg2 N@g4+ Kg3;0;0;-729,,B@h3 gxf3 Qxf3 R@c2+ P@g2 B@g5 B@e3 Bxf4+ Bxf4;-250,,B@f3 Qe3 R@h1+ Kg3 P@g2 Nxf3 gxf1=Q Rxf1 Rxf1 B@g5 gxf3 Bxd8 N@e2+ Qxe2;-635,,Nxf7 Rxf7,M1;-341,,R@h3+ Kg1 Rxh7 Qxg4 N@h3+ Qxh3 Rxh3 N@f2 Q@f3 Nxh3 Qxh3 B@f5 N@e2+ Kf2;-573,,Kg3 Rxh7,pw;-517;-588,,P@g2 P@f3;-536;-1095,,Qxh3 Rxh3 N@f2 Q@f3 B@h2 Rxh2 Nxh2 Qxf4 R@f3 Qg5+ N@g4 B@e2 P@g2 Be5,Ex;-920;-1058;-952;-1053;120,,Bxf1,xf;-833,,Qxf2,Dn;-226,,Bxf1 Kxf1 Rh1+ Ke2 Rxa1 B@h5 R@g2+ P@f2 N@h3 B@h7+ Kh8 Qe3 Rxf2+ Kd3,xf;-322,,B@g3 Qg5 Qxg5 Bxg5 B@f4 Bxf1 Rxf1 Q@c2+ N@d2 N@h3+ Ke3 Nxf4 Bxf4 Rh2;-184,,Bxf1 Kxf1,xf;-133;144,,Bxf1 Rxf1 N@d2 Qg2 Nxf1 Qxf1 R@c2+ P@e2 Rxb2 N@f3 P@g4 B@f5 gxf3 Bxh7+,xf;-117,,B@f5 Qxf5;444,,Bxf1 Rxf1 N@d2 Qg2 Nxf1 Kxf1 R@h2 Qf3 Rxb2 B@e2 Rb1+ B@d1 P@c2 B@f5,xf;562;852,,Bxf4 gxf4 P@g4 Qe3 Bxg2 Kxg2 Qh4 N@g3 Qh3+ Kf2 P@h4 P@g2 hxg3+ Nxg3,MD;583,,B@d4 Rh1 Bxf6 Bxf6 B@d3 B@g4 Qe3 c6 P@f3 Bxf3 Qxf3 P@g4 Qe3 cxd5;782,,Bxf4 gxf4 P@g4 hxg4 Qh4+ Ng3 Bxg4 Qd3 P@f3 gxf3 Qh2+ P@g2 Bh3 N@e3,MD;733;704;562,,B@c2 Qf5;631,,Bxd5,QJ;445,,P@e2 P@h4 B@e3 hxg3+ Nxg3 Bxf4 Bxf4 P@h4 B@f5 hxg3+ Bxg3 N@g5 Bxh7+ Nxh7;431",
+    "date": {
+      "$date": "2017-04-15T00:16:19.461Z"
+    }
+  }
+}

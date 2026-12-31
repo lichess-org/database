@@ -1,0 +1,18 @@
+[Event "Rated Chess960 game"]
+[Site "https://lichess.org/1wKQzy0d"]
+[White "briggen40"]
+[Black "ahuman"]
+[Result "1-0"]
+[UTCDate "2017.04.15"]
+[UTCTime "00:12:10"]
+[WhiteElo "1411"]
+[BlackElo "1309"]
+[WhiteRatingDiff "+98"]
+[BlackRatingDiff "-15"]
+[TimeControl "120+0"]
+[Termination "Normal"]
+[FEN "nrkbrqbn/pppppppp/8/8/8/8/PPPPPPPP/NRKBRQBN w KQkq - 0 1"]
+[SetUp "1"]
+[Variant "Chess960"]
+
+1. f4 { [%eval 0.31] [%clk 0:02:00] } 1... f5 { [%eval 0.44] [%clk 0:02:00] } 2. Bxa7 { [%eval 0.16] [%clk 0:01:56] } 2... e5? { [%eval 1.41] [%clk 0:01:56] } 3. Bxb8 { [%eval 1.26] [%clk 0:01:55] } 3... Kxb8 { [%eval 1.44] [%clk 0:01:55] } 4. fxe5? { [%eval 0.35] [%clk 0:01:37] } 4... Rxe5? { [%eval 1.68] [%clk 0:01:55] } 5. e3? { [%eval 0.09] [%clk 0:01:34] } 5... Bxa2 { [%eval 0.0] [%clk 0:01:50] } 6. Nb3 { [%eval 0.0] [%clk 0:01:31] } 6... Bxb1 { [%eval 0.08] [%clk 0:01:47] } 7. Kxb1 { [%eval 0.0] [%clk 0:01:31] } 7... Ng6 { [%eval 0.3] [%clk 0:01:34] } 8. d4 { [%eval 0.06] [%clk 0:01:31] } 8... Re6 { [%eval 0.37] [%clk 0:01:28] } 9. Bg4?? { [%eval -3.44] [%clk 0:01:25] } 9... Ra6?? { [%eval 1.35] [%clk 0:01:22] } 10. Bxf5?! { [%eval 0.56] [%clk 0:01:18] } 10... Qb4?? { [%eval 3.79] [%clk 0:01:16] } 11. Kc1?? { [%eval 0.09] [%clk 0:01:10] } 11... Qa4?? { [%eval 3.43] [%clk 0:01:11] } 12. Kd2?? { [%eval 0.0] [%clk 0:01:08] } 12... Qa2? { [%eval 2.9] [%clk 0:01:08] } 13. Bxg6? { [%eval 1.71] [%clk 0:01:07] } 13... hxg6 { [%eval 1.31] [%clk 0:01:07] } 14. Qf8 { [%eval 0.91] [%clk 0:01:06] } 14... Kc8 { [%eval 1.0] [%clk 0:01:00] } 15. e4? { [%eval -1.6] [%clk 0:01:03] } 15... Qxb2 { [%eval -1.34] [%clk 0:00:58] } 16. e5?? { [%eval -6.29] [%clk 0:01:01] } 16... Ra1?? { [%eval 12.88] [%clk 0:00:53] } 17. Rxa1 { [%eval 12.36] [%clk 0:00:55] } 17... Nb6 { [%eval 12.72] [%clk 0:00:46] } 18. Nf2 { [%eval 12.47] [%clk 0:00:55] } 18... Nc4+ { [%eval 12.96] [%clk 0:00:41] } 19. Kd3 { [%eval 12.62] [%clk 0:00:50] } 19... Na3?! { [%eval #15] [%clk 0:00:33] } 20. Rxa3 { [%eval #17] [%clk 0:00:39] } 20... Qxa3 { [%eval 109.02] [%clk 0:00:32] } 21. Qxa3 { [%eval 54.31] [%clk 0:00:36] } 21... g5?! { [%eval #1] [%clk 0:00:28] } 22. Qa8# { [%clk 0:00:34] } 1-0

@@ -402,6 +402,11 @@
                 November 2023: Some <a href="https://github.com/lichess-org/database/issues/54">Chess960 rematches were recorded with invalid castling rights in their starting FEN</a>.
               </li>
               <li>
+                23rd December 2022: A few Antichess games were
+                <a href="https://github.com/lichess-org/scalachess/commit/ad3f90f8e072124124ac4b1d3242d950555c7578">continued under standard chess rules</a>,
+                and contain moves that are illegal in Antichess.
+              </li>
+              <li>
                 December 2022: Some <a href="https://github.com/lichess-org/lila/commit/3a742bcbb9504ca471e3c4baf6fe7ab25fc46441">Antichess games were recorded with bullet ratings</a>.
               </li>
               <li>
