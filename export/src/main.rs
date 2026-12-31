@@ -25,7 +25,7 @@ mod replay;
 mod testing;
 
 use crate::{
-    games::{Games, first_missing, load_state},
+    games::{Games, first_missing, load_state, write_readme},
     input::{Db, GameId, RawGame, Source},
     month::Month,
     output::Openings,
@@ -100,12 +100,16 @@ fn export(
     until: Month,
 ) -> anyhow::Result<()> {
     // Find the first missing month in the output directory
-    let Some(first_missing) = first_missing(out, until).context("failed to scan --out")? else {
-        println!("up to date until {until}");
-        return Ok(());
-    };
-    println!("exporting from {first_missing} until {until}");
+    let first_missing = first_missing(out).context("failed to scan --out")?;
     let state = load_state(out, first_missing).context("failed to load state")?;
+    if first_missing > until {
+        // The template may have changed since the last export
+        let last_month = first_missing.prev().context("month underflow")?;
+        write_readme(out, state.stats, last_month)?;
+        println!("up to date until {last_month}");
+        return Ok(());
+    }
+    println!("exporting from {first_missing} until {until}");
     let mut players = Players::load(out, state.players).context("failed to load players")?;
 
     // Load users
@@ -573,7 +577,7 @@ mod tests {
         assert!(!out.join(".state").join("2013-04.postcard").exists());
 
         let readme = fs::read_to_string(out.join("README.md")).unwrap();
-        assert!(readme.contains("**7** games"));
+        assert!(readme.contains("**7** games up to and including **2013-02**"));
         assert!(readme.contains("**85.7%** of games are `standard`"));
     }
 
@@ -617,6 +621,11 @@ mod tests {
         let exported = files(out);
 
         export(&t2, out, None, month("2013-02")).unwrap();
+        assert_eq!(files(out), exported);
+
+        // README is refreshed, and describes the entire export despite --until
+        fs::write(out.join("README.md"), b"outdated").unwrap();
+        export(&t2, out, None, month("2013-01")).unwrap();
         assert_eq!(files(out), exported);
 
         fs::remove_file(out.join(".state").join("2013-03.postcard")).unwrap();

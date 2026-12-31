@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
     fmt,
     fs::{self, File},
-    io, iter,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -92,12 +92,7 @@ impl Games {
                 .context("failed to write players.parquet")?;
             let closed = self.next_close;
             self.close_month(closed)?;
-            write_atomic(
-                &self.out,
-                Path::new("README.md"),
-                self.stats.readme().as_bytes(),
-            )
-            .context("failed to write README.md")?;
+            write_readme(&self.out, self.stats, closed)?;
             self.next_close = boundary;
             self.commit_state(players)
                 .with_context(|| format!("failed to write state for {}", self.next_close))?;
@@ -207,20 +202,28 @@ fn first_month() -> Month {
     Month::from_year_month(2013, 1).expect("valid month")
 }
 
-pub fn first_missing(out: &Path, until: Month) -> anyhow::Result<Option<Month>> {
-    let months = iter::successors(Some(first_month()), |month| month.next())
-        .take_while(|&month| month <= until);
-    for month in months {
+pub fn first_missing(out: &Path) -> anyhow::Result<Month> {
+    let mut month = first_month();
+    loop {
         let next = month.next().context("month overflow")?;
         if !out
             .join(".state")
             .join(state_file_name(next))
             .try_exists()?
         {
-            return Ok(Some(month));
+            return Ok(month);
         }
+        month = next;
     }
-    Ok(None)
+}
+
+pub fn write_readme(out: &Path, stats: Stats, last_month: Month) -> anyhow::Result<()> {
+    write_atomic(
+        out,
+        Path::new("README.md"),
+        stats.readme(last_month).as_bytes(),
+    )
+    .context("failed to write README.md")
 }
 
 pub fn load_state(out: &Path, month: Month) -> anyhow::Result<State> {

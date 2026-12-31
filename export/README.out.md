@@ -5,6 +5,7 @@ tags:
 - chess
 - games
 - lichess
+- tabular
 configs:
 - config_name: all
   default: true
@@ -38,7 +39,7 @@ size_categories:
 ## Dataset description
 
 All finished rated games played on https://lichess.org. So far
-**{NUM_GAMES}** games, updated monthly.
+**{NUM_GAMES}** games up to and including **{LAST_MONTH}**, updated monthly.
 
 Includes the moves, players, their ratings, thinking time, and Stockfish
 analysis for **{ANALYSED_PCT}** of the games.

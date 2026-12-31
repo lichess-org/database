@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{input::LilaVariant, output::Game};
+use crate::{input::LilaVariant, month::Month, output::Game};
 
 const TEMPLATE: &str = include_str!("../README.out.md");
 
@@ -18,10 +18,11 @@ impl Stats {
         self.standard += u64::from(game.variant == LilaVariant::Standard);
     }
 
-    pub fn readme(self) -> String {
+    pub fn readme(self, last_month: Month) -> String {
         TEMPLATE
             .replace("{SIZE_CATEGORY}", size_category(self.games))
             .replace("{NUM_GAMES}", &thousands(self.games))
+            .replace("{LAST_MONTH}", &last_month.to_string())
             .replace("{ANALYSED_PCT}", &percent(self.analysed, self.games))
             .replace("{STANDARD_PCT}", &percent(self.standard, self.games))
     }
@@ -70,10 +71,11 @@ mod tests {
             analysed: 987_654_321,
             standard: 9_699_999_999,
         }
-        .readme();
+        .readme("2026-11".parse().unwrap());
         assert!(readme.starts_with("---\n"));
         assert!(readme.contains("\n- 1B<n<10B\n"));
         assert!(readme.contains("**9,876,543,210**"));
+        assert!(readme.contains("**2026-11**"));
         assert!(readme.contains("**10.0%**"));
         assert!(readme.contains("**98.2%**"));
         assert!(
