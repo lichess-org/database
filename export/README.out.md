@@ -7,11 +7,11 @@ tags:
 - lichess
 - tabular
 configs:
-- config_name: all
-  default: true
-  data_files: games/**/*.parquet
 - config_name: standard
+  default: true
   data_files: games/standard/**/*.parquet
+- config_name: all
+  data_files: games/**/*.parquet
 - config_name: chess960
   data_files: games/chess960/**/*.parquet
 - config_name: kingOfTheHill
