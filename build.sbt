@@ -26,15 +26,15 @@ lazy val app = project
     ),
     // resolvers += Resolver.sonatypeOssRepo("public"),
     libraryDependencies ++= Seq(
-      "org.reactivemongo"                 %% "reactivemongo"            % "1.1.0-RC15",
-      "org.reactivemongo"                 %% "reactivemongo-akkastream" % "1.1.0-RC15",
-      "com.github.lichess-org.scalalib"   %% "scalalib-core"            % "11.10.11",
-      "com.github.lichess-org.scalachess" %% "scalachess"               % "18.0.0",
+      "org.reactivemongo"                 %% "reactivemongo"            % "1.1.0-RC22",
+      "org.reactivemongo"                 %% "reactivemongo-akkastream" % "1.1.0-RC22",
+      "com.github.lichess-org.scalalib"   %% "scalalib-core"            % "11.13.2",
+      "com.github.lichess-org.scalachess" %% "scalachess"               % "18.1.1",
       "com.typesafe.akka"                 %% "akka-actor"               % "2.6.21",
       "com.typesafe.akka"                 %% "akka-stream"              % "2.6.21",
       "com.typesafe.akka"                 %% "akka-slf4j"               % "2.6.21",
       "org.playframework"                 %% "play-json"                % "3.0.6",
-      "com.github.lichess-org"             % "compression"              % "3.2.1",
+      "com.github.lichess-org"             % "compression"              % "4.0.0",
       "org.slf4j"                          % "slf4j-nop"                % "2.0.18"
       // "ch.qos.logback"      % "logback-classic"          % "1.4.14"
     )
