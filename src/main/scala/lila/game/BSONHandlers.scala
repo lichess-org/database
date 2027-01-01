@@ -87,7 +87,7 @@ object BSONHandlers:
       val blackPlayer = Player.from(light, Color.black, playerIds, r.getD[Bdoc](F.blackPlayer))
 
       val decoded = r.bytesO(F.huffmanPgn) match
-        case Some(huffPgn) => PgnStorage.Huffman.decode(huffPgn, playedPlies, light.id)
+        case Some(huffPgn) => PgnStorage.Huffman.decode(huffPgn, playedPlies)
         case None =>
           val clm  = r.get[CastleLastMove](F.castleLastMove)
           val sans = PgnStorage.OldBin.decode(r.bytesD(F.oldPgn), playedPlies)

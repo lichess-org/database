@@ -3,6 +3,7 @@ package lila.game
 import chess.*
 import chess.format.Uci
 import chess.format.pgn.SanStr
+export cats.syntax.all.*
 
 import lila.db.ByteArray
 
@@ -25,36 +26,31 @@ private object PgnStorage:
 
     def encode(sans: Vector[SanStr]) =
       ByteArray:
-        Encoder.encode(SanStr.raw(sans.toArray))
+        Encoder.encode(SanStr.raw(sans.toArray)).valueOr(e => sys.error(e.message))
 
-    def decode(bytes: ByteArray, plies: Ply, id: String): Decoded =
-      val decoded =
-        try Encoder.decode(bytes.value, plies.value)
-        catch
-          case e: java.nio.BufferUnderflowException =>
-            println(s"Can't decode game $id PGN")
-            throw e
+    def decode(bytes: ByteArray, plies: Ply): Decoded =
+      val decoded = Encoder.decode(bytes.value, plies.value).valueOr(e => sys.error(e.message))
       Decoded(
         sans = SanStr.from(decoded.pgnMoves.toVector),
         board = chessBoard(decoded.board),
         positionHashes = PositionHash(decoded.positionHashes),
-        unmovedRooks = UnmovedRooks(decoded.board.castlingRights),
-        lastMove = Option(decoded.lastUci).flatMap(Uci.apply),
-        castles = Castles(decoded.board.castlingRights),
+        unmovedRooks = UnmovedRooks(decoded.board.castlingRights.value),
+        lastMove = decoded.lastUci.flatMap(Uci.apply),
+        castles = Castles(decoded.board.castlingRights.value),
         halfMoveClock = HalfMoveClock(decoded.halfMoveClock)
       )
 
     private def chessBoard(b: JavaBoard): Board =
       Board(
-        occupied = Bitboard(b.occupied),
-        white = Bitboard(b.white),
-        black = Bitboard(b.black),
-        pawns = Bitboard(b.pawns),
-        knights = Bitboard(b.knights),
-        bishops = Bitboard(b.bishops),
-        rooks = Bitboard(b.rooks),
-        queens = Bitboard(b.queens),
-        kings = Bitboard(b.kings)
+        occupied = Bitboard(b.occupied.value),
+        white = Bitboard(b.white.value),
+        black = Bitboard(b.black.value),
+        pawns = Bitboard(b.pawns.value),
+        knights = Bitboard(b.knights.value),
+        bishops = Bitboard(b.bishops.value),
+        rooks = Bitboard(b.rooks.value),
+        queens = Bitboard(b.queens.value),
+        kings = Bitboard(b.kings.value)
       )
 
   case class Decoded(
