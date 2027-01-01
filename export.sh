@@ -18,7 +18,6 @@ export_variant() {
 
 ./export-broadcast.sh $month $dir
 ./export-puzzle.sh $dir
-./export-eval.sh $dir
 
 gen_site
 
@@ -28,5 +27,9 @@ for variant in $variants; do
   export_variant $variant
   gen_site
 done
+
+gen_site
+
+./export-eval.sh $dir
 
 gen_site
